@@ -148,7 +148,8 @@
   function ablationsBlock(m) {
     /* heat: "ratio" (default; × savings, shaded on a log scale), "delta" (signed
        differences, gains shaded, regressions grey) or "none". unit and digits may
-       be per column (arrays). best: per-column "high" | "low" bolds the best cell. */
+       be per column (arrays); a row's own digits override the column's. best: per-column
+       "high" | "low" bolds the best cell. */
     return (m.ablations || []).map((a) => {
       const heat = a.heat || "ratio";
       const perCol = (x, i, d) => (Array.isArray(x) ? x[i] : x) ?? d;
@@ -166,19 +167,19 @@
         const s = v.toFixed(d ?? digitsOf(i));
         return (heat === "delta" && v > 0 ? "+" : "") + s.replace("-", "−") + unitOf(i);
       };
-      const cell = (v, i, ext) => {
+      const cell = (v, i, ext, rd) => {
         if (typeof v !== "number") return `<td class="ab-v lo">—</td>`;
         let pct = 0, lo = false;
         if (heat === "ratio") { pct = v > 1 ? Math.round(8 + 52 * Math.min(Math.log(v) / top, 1)) : 0; lo = v < 1; }
         else if (heat === "delta") { pct = v > 0 ? Math.round(8 + 52 * Math.min(v / top, 1)) : 0; lo = v < 0; }
         const style = pct ? ` style="background:color-mix(in srgb, var(--accent) ${pct}%, transparent)${pct > 38 ? ";color:var(--heat-hi-ink)" : ""}"` : "";
         const best = bestOf[i] !== null && v === bestOf[i];
-        return `<td class="ab-v${lo ? " lo" : ""}${ext ? " ext" : ""}${best ? " best" : ""}"${style}${ext ? ' title="Extrapolated past the end of a curve"' : ""}>${fmt(v, i)}</td>`;
+        return `<td class="ab-v${lo ? " lo" : ""}${ext ? " ext" : ""}${best ? " best" : ""}"${style}${ext ? ' title="Extrapolated past the end of a curve"' : ""}>${fmt(v, i, Array.isArray(rd) ? rd[i] : rd)}</td>`;
       };
       const all = a.rows.concat(a.total ? [a.total] : []);
       const hasT = all.some((r) => r.t), hasVs = all.some((r) => r.vs), hasVerdict = all.some((r) => r.verdict);
       const heads = a.heads || ["Step", "Change", "Against"];
-      const row = (r, foot) => `<tr class="${r.verdict === "rejected" ? "ab-rej" : ""}"><th scope="row">${esc(r.k)}${!hasT && r.note ? `<span class="ab-note">${esc(r.note)}</span>` : ""}</th>${hasT ? `<td class="ab-t">${esc(r.t || "")}${r.note ? `<span class="ab-note">${esc(r.note)}</span>` : ""}</td>` : ""}${hasVs ? `<td class="ab-vs">${esc(r.vs || "")}</td>` : ""}${r.v.map((v, i) => foot ? `<td class="ab-v ab-tot">${fmt(v, i, heat === "ratio" ? 1 : undefined)}</td>` : cell(v, i, (r.ext || []).includes(i))).join("")}${hasVerdict ? `<td>${r.verdict ? `<span class="ab-verdict ${r.verdict}">${r.verdict === "rejected" ? "Rejected" : "Kept"}</span>` : ""}</td>` : ""}</tr>`;
+      const row = (r, foot) => `<tr class="${r.verdict === "rejected" ? "ab-rej" : ""}"><th scope="row">${esc(r.k)}${!hasT && r.note ? `<span class="ab-note">${esc(r.note)}</span>` : ""}</th>${hasT ? `<td class="ab-t">${esc(r.t || "")}${r.note ? `<span class="ab-note">${esc(r.note)}</span>` : ""}</td>` : ""}${hasVs ? `<td class="ab-vs">${esc(r.vs || "")}</td>` : ""}${r.v.map((v, i) => foot ? `<td class="ab-v ab-tot">${fmt(v, i, heat === "ratio" ? 1 : undefined)}</td>` : cell(v, i, (r.ext || []).includes(i), r.digits)).join("")}${hasVerdict ? `<td>${r.verdict ? `<span class="ab-verdict ${r.verdict}">${r.verdict === "rejected" ? "Rejected" : "Kept"}</span>` : ""}</td>` : ""}</tr>`;
       const hasExt = a.rows.some((r) => (r.ext || []).length);
       const foot = a.cols.length === 0 ? "" : heat === "ratio"
         ? `Shading grows with the saving; grey values below 1${unitOf(0)} are losses${hasExt ? "; italic cells are extrapolated" : ""}.`
@@ -541,12 +542,32 @@
       <div class="statgrid">
         <div><span class="n">${fmtBytes(a.perTok)}</span><span class="l">${m.kv.perTokLabel ? esc(m.kv.perTokLabel) : `KV per token (${m.kv.globalLayers} global layers)`}</span></div>
         <div><span class="n">${fmtBytes(a.fixed)}</span><span class="l">Fixed state: ${esc(m.kv.fixedLabel || fixedName)}</span></div>
-        <div><span class="n">${fmtBytes(a.total)}</span><span class="l">Total at 128K</span></div>
+        <div><span class="n">${fmtBytes(a.total)}</span><span class="l">Total at ${cMax < 131072 ? esc(maxLabel) : "128K"}</span></div>
         <div><span class="n">${fmtBytes(b.total)}</span><span class="l">Total at ${esc(maxLabel)}${cMax < 1048576 ? " (max context)" : ""}</span></div>
       </div>
       <p class="chart-note">${m.kv.note ? esc(m.kv.note) : "BF16 values. FP8 KV halves the context-dependent part."}</p>
     </div>`;
   }
+
+  /* ---------- Model families ----------
+   * A family released as one suite (e.g. Olmicro) gets one page. The page's specs, diagram and
+   * memory card describe the size named by `hl`; this table gives every size side by side.
+   * T = { head, cols, hl, rows: [{ g?, k, v: [...], s?, note? }], note?, s? } */
+  function sizeTable(T) {
+    const n = T.cols.length;
+    const hl = (i) => (i === T.hl ? " hl" : "");
+    let group = null, body = "";
+    for (const r of T.rows) {
+      if (r.g && r.g !== group) { group = r.g; body += `<tr class="group"><th colspan="${n + 1}" scope="colgroup">${esc(group)}</th></tr>`; }
+      body += `<tr><th scope="row">${esc(r.k)}${r.s ? src(r.s) : ""}${r.note ? `<span class="sz-note">${esc(r.note)}</span>` : ""}</th>${r.v
+        .map((v, i) => `<td class="num${hl(i)}">${v == null || v === "" ? `<span class="dash">—</span>` : esc(String(v))}</td>`)
+        .join("")}</tr>`;
+    }
+    return `<div class="scroll"><table class="grid sizes"><thead><tr><th scope="col">${esc(T.head || "")}</th>${T.cols
+      .map((c, i) => `<th scope="col" class="num${hl(i)}">${esc(c)}</th>`)
+      .join("")}</tr></thead><tbody>${body}</tbody></table></div>${T.note ? `<p class="chart-note">${esc(T.note)}${T.s ? src(T.s) : ""}</p>` : ""}`;
+  }
+  const phaseTables = (p) => (p.tables || []).map((t) => `<div class="subhead"><h4>${esc(t.title)}${t.s ? src(t.s) : ""}</h4>${sizeTable({ ...t, s: "" })}</div>`).join("");
 
   /* ---------- Spec sheet ---------- */
   function specTable(models) {
@@ -622,7 +643,7 @@
         <div class="stackv">${left}${nothing && st === "none" ? `<p class="empty-state">No stage breakdown or data mix is published for this phase.</p>` : ""}</div>
         <div class="stackv">${right}</div>
       </div>
-      ${methodsBlock(p.methods, true)}
+      ${methodsBlock(p.methods, true)}${phaseTables(p)}
     </div>`;
   }
   // Column layout for comparing two models.
@@ -654,11 +675,14 @@
     if (group) html += `</div>`;
     const base = m.baseBench ? modelBaseTable(m.baseBench) : window.BASE_BENCHMARKS.models.includes(m.id) ? baseTable([m.id]) : "";
     const safety = window.SAFETY.find((x) => x.id === m.id);
+    const safetyBlock = safety ? `<div class="panel pad" style="margin-top:1rem"><h4>Safety</h4><p class="mt0">${esc(safety.t)}${src(safety.s)}</p></div>` : "";
+    // A base-only release (no post-trained scores) leads with its base table.
+    if (!rows.length && base) return `<p class="chart-note">${esc(m.benchSource.t)}${src(m.benchSource.s)}</p><div class="panel scroll">${base}</div>${safetyBlock}`;
     return `<div class="panel pad">
       <p class="chart-note">${esc(m.benchSource.t)}${src(m.benchSource.s)}</p>
       ${html}</div>
       ${base ? `<details class="more"><summary>Base model, before post-training</summary><div class="panel scroll">${base}</div></details>` : ""}
-      ${safety ? `<div class="panel pad" style="margin-top:1rem"><h4>Safety</h4><p class="mt0">${esc(safety.t)}${src(safety.s)}</p></div>` : ""}`;
+      ${safetyBlock}`;
   }
 
   let benchShared = true;
@@ -703,7 +727,9 @@
       html += `<tr><th scope="row">${esc(r.k)}</th><td class="bset">${esc(r.set || "")}</td>${r.v.map((v, i) => typeof v !== "number" ? `<td><span class="nc">—</span></td>`
         : `<td><div class="score${v === best ? " best" : ""}"><span class="sv">${B.digits != null ? v.toFixed(B.digits) : v}${(r.fromOwn || []).includes(i) ? "†" : ""}</span>${B.bars === false ? "" : `<span class="sbar"><span style="width:${Math.min(100, Math.max(v, 0.5)).toFixed(2)}%"></span></span>`}</div></td>`).join("")}</tr>`;
     }
-    return `<table class="grid bench"><thead><tr><th scope="col">Benchmark</th><th scope="col">Setting</th>${B.cols.map((c, i) => `<th scope="col">${esc(c)}${B.sizes ? `<span class="bsize">${esc(B.sizes[i])}</span>` : ""}</th>`).join("")}</tr></thead><tbody>${html}</tbody></table>
+    // Wide tables (many baselines) scroll inside their panel instead of squeezing the columns.
+    const minW = B.cols.length > 5 ? ` style="min-width:${14 + B.cols.length * 6}rem"` : "";
+    return `<table class="grid bench"${minW}><thead><tr><th scope="col">Benchmark</th><th scope="col">Setting</th>${B.cols.map((c, i) => `<th scope="col">${esc(c)}${B.sizes ? `<span class="bsize">${esc(B.sizes[i])}</span>` : ""}</th>`).join("")}</tr></thead><tbody>${html}</tbody></table>
       <p class="chart-note pad">${esc(B.t)}${src(B.s)}</p>`;
   }
 
@@ -736,12 +762,15 @@
     </dl>
     <div class="disc">${pill(m.disclosure.arch, "Arch")}${pill(m.disclosure.pretrain, "Pretrain")}${pill(m.disclosure.sft, "SFT")}${pill(m.disclosure.rl, "RL")}</div>`;
   }
-  const bigNums = (m) => `<div class="bignums">
-      <div class="bignum"><span class="n">${esc(m.params.total)}</span><span class="l">Total params</span></div>
-      <div class="bignum"><span class="n">${esc(m.params.active)}</span><span class="l">Active</span></div>
-      <div class="bignum"><span class="n">${m.layers.length || "n/d"}</span><span class="l">Layers</span></div>
+  const bigNums = (m) => {
+    const F = (m.family && m.family.big) || {};
+    return `<div class="bignums">
+      <div class="bignum"><span class="n">${esc(F.total || m.params.total)}</span><span class="l">${F.total ? "Params, " + m.family.cols.length + " sizes" : "Total params"}</span></div>
+      <div class="bignum"><span class="n">${esc(F.active || m.params.active)}</span><span class="l">Active</span></div>
+      <div class="bignum"><span class="n">${esc(F.layers || String(m.layers.length || "n/d"))}</span><span class="l">Layers</span></div>
       <div class="bignum"><span class="n">${esc(m.contextShort.split(" ")[0])}</span><span class="l">Context</span></div>
     </div>`;
+  };
 
   /* ---------- Views ---------- */
   function viewOne(m) {
@@ -753,7 +782,7 @@
           <div class="hero-side">${heroFacts(m)}</div>
         </div>${keyRefs(m)}`),
       sec("sec-architecture", "Architecture", noLayers ? "The layer count and widths are not published, so this section shows the published design and the spec sheet only." : `Each column of the strip is one layer${m.layers.some((l) => l.mixer === "attn") ? "" : " from config.json"}: token mixer on top, FFN below. Hover a cell for its index.`,
-        `${refsLine(m, "arch")}${window.STACKS && window.STACKS[m.id] ? `<h3 class="mini first">Layer stack</h3><div class="panel pad">${stackFigure(m)}</div><h3 class="mini">One layer</h3>` : window.DIAGRAMS[m.id] ? `<h3 class="mini first">Block diagram</h3>` : ""}${window.DIAGRAMS[m.id] ? `<div class="panel pad">${diagramFigure(m)}</div>` : ""}
+        `${refsLine(m, "arch")}${m.family ? `<h3 class="mini first">${esc(m.family.title || "Sizes")}</h3><div class="panel pad">${sizeTable(m.family)}</div>` : ""}${window.STACKS && window.STACKS[m.id] ? `<h3 class="mini${m.family ? "" : " first"}">Layer stack</h3><div class="panel pad">${stackFigure(m)}</div><h3 class="mini">One layer</h3>` : window.DIAGRAMS[m.id] ? `<h3 class="mini${m.family ? "" : " first"}">Block diagram</h3>` : ""}${window.DIAGRAMS[m.id] ? `<div class="panel pad">${diagramFigure(m)}</div>` : ""}
          <h3 class="mini${window.DIAGRAMS[m.id] ? "" : " first"}">Layer layout</h3><div class="panel pad">${noLayers ? "" : layerLegend([m])}${strip(m, maxDepth)}<p class="strip-note">${esc(m.layersNote)}</p></div>
          <div class="arch-grid">
            <div class="arch-main"><h3 class="mini">Spec sheet</h3>${specTable([m])}</div>
@@ -765,7 +794,7 @@
       sec("sec-rl", "Reinforcement learning", "Scale, environments, algorithms and new methods.", refsLine(m, "rl") + phaseOne(m, "rl")),
       sec("sec-tricks", "Training tricks", "Specific choices in optimization, numerics, data, distillation and RL that the report, blog or code make explicit.", refsLine(m, "tricks") + `<div class="panel pad stackv">${tricksBlock(m, false)}</div>`),
       m.ablations && m.ablations.length ? sec("sec-ablations", "Ablations", "Controlled comparisons the lab published: one change at a time, measured on the lab's own setup.", refsLine(m, "ablations") + ablationsBlock(m)) : "",
-      sec("sec-bench", "Benchmarks", "Post-trained scores with the evaluation setting next to each number.", refsLine(m, "bench") + benchOne(m)),
+      sec("sec-bench", "Benchmarks", BENCH.some((b) => b.scores[m.id]) ? "Post-trained scores with the evaluation setting next to each number." : "Base-model scores: no post-trained model was released.", refsLine(m, "bench") + benchOne(m)),
       sec("sec-sources", "Sources", "Grouped in priority order. Each fact on this page cites the highest group that states it.", `<div class="panel pad srcgrid">${sourcesBlock(m)}</div>`),
     ].join("");
   }
@@ -938,7 +967,7 @@
           <div class="hero-text">
             <h1>Frontier LLM Catalogue</h1>
             <p class="lede">The current open-weight models, read down to the config file: layer layouts, attention and routing, training stages and data, RL methods, training tricks and benchmarks. Each fact carries a mark for its source, and the lab's technical report is used first.</p>
-            <p class="edition"><span><b>${MODELS.length}</b> models</span><span><b>${labs}</b> labs</span><span><b>${reports}</b> with a technical report</span><span><b>${window.BENCHMARKS.length}</b> benchmarks</span><span><b>${factCount}</b> sourced facts</span><span>Compiled 23 Nov 2026</span></p>
+            <p class="edition"><span><b>${MODELS.length}</b> models</span><span><b>${labs}</b> labs</span><span><b>${reports}</b> with a technical report</span><span><b>${window.BENCHMARKS.length}</b> benchmarks</span><span><b>${factCount}</b> sourced facts</span><span>Compiled 1 Dec 2026</span></p>
             <div class="hero-cta">
               <label class="sr-only" for="hero-pick">Open a model</label>
               <select id="hero-pick" class="pick-select big"><option value="" selected disabled>Open a model…</option>${modelOptions(null, null)}</select>

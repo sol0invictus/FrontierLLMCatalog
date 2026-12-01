@@ -390,6 +390,53 @@ window.DIAGRAMS = {
     ],
   },
 
+  ergo: {
+    s: "C",
+    caption: "One Ergo decoder layer, repeated 64 times (layer 0 has a dense ReLU² FFN of width 32,768 in place of the MoE). Both branches are sandwich-normed and merge through a learned per-channel gate with α² + β² = 1 instead of a plain add.",
+    inputs: [
+      { l: "Token embedding", s: "262,144 × 8192, FP32, unscaled" },
+    ],
+    block: {
+      title: "Decoder layer",
+      repeat: "× 64",
+      stream: "residual stream, FP32",
+      branches: [
+        {
+          title: "Attention (48 sliding-window + 16 global)",
+          steps: [
+            { l: "RMSNorm", s: "eps 1e-12, FP32" },
+            { l: "Fused QKV projection", s: "64 Q heads / 8 KV heads, d = 128" },
+            { l: "Per-head QK RMSNorm", s: "learned gains" },
+            { l: "RoPE θ = 1M on SWA layers", s: "interleaved pairs; globals: no RoPE", n: true },
+            { l: "Attention", s: "window 512, or full context", n: true },
+            { l: "Output projection", s: "8192 → 8192" },
+            { l: "Post-norm", s: "RMSNorm", n: true },
+          ],
+          merge: { l: "β·h + α·x", s: "β = σ(w), α = √(1 − β²)", n: true },
+        },
+        {
+          title: "MoE (layers 1–63)",
+          steps: [
+            { l: "RMSNorm", s: "FP32" },
+            { row: [
+              { l: "Sigmoid router (FP32)", s: "+ bias → top-8" },
+              { l: "Shared expert", s: "ReLU², 8192 wide", n: true },
+            ] },
+            { l: "256 ReLU² experts, top-8", s: "up → relu² → down, 4096, no gate", n: true },
+            { l: "Per-expert RMSNorm", s: "own gain per expert", n: true },
+            { l: "Weighted sum × √8", s: "weights renormalized over 8" },
+            { l: "+ shared expert", s: "after its own RMSNorm", n: true },
+            { l: "Post-norm", s: "RMSNorm", n: true },
+          ],
+          merge: { l: "β·h + α·x", s: "second gate, same form", n: true },
+        },
+      ],
+    },
+    outputs: [
+      { l: "Final RMSNorm", s: "FP32" },
+      { l: "LM head", s: "untied, FP32-accumulated logits" },
+    ],
+  },
   kimik3: {
     s: "R+C",
     caption: "One Kimi K3 layer, repeated 93 times. Three of every four layers use Kimi Delta Attention; the fourth (and the last) uses NoPE Gated MLA. Before each sublayer, Attention Residuals mix the embedding and earlier block summaries instead of reading one running sum.",
@@ -1706,6 +1753,49 @@ window.DIAGRAMS = {
     ],
   },
 
+
+  olmicro: {
+    s: "R+C",
+    caption: "One Olmicro 2.7B layer, repeated 30 times; every size uses the same layer. Four of every five layers are Gated DeltaNet and the fifth is gated softmax attention with no positional encoding. Every sublayer is normalized on its input and its output (peri-norm), and the embeddings are RMS-normalized before the first layer.",
+    inputs: [
+      { l: "Token embedding", s: "100,352 × 1536, untied" },
+      { l: "× √d, then RMSNorm", s: "embedding norm", n: true },
+    ],
+    block: {
+      title: "Decoder layer",
+      repeat: "× 30",
+      stream: "residual stream",
+      note: "Attention at layers 4, 9, … 29; Gated DeltaNet elsewhere",
+      branches: [
+        {
+          title: "Token mixer (24 GDN + 6 attention)",
+          steps: [
+            { l: "RMSNorm", s: "on the input" },
+            { l: "GDN: q, k, v, each conv4 + SiLU", s: "16 heads, key 128, value 256", n: true },
+            { l: "Gated delta rule, β = 2σ(b)", s: "negative eigenvalues; FP32 state", n: true },
+            { l: "SiLU-gated RMSNorm → out proj", s: "GDN layers", n: true },
+            { l: "or attention, no RoPE", s: "16 Q / 8 KV × 128, per-head QK-norm", n: true },
+            { l: "× σ(gate) → output projection", s: "elementwise, FP32", n: true },
+            { l: "RMSNorm on the output", s: "peri-norm", n: true },
+          ],
+          merge: { l: "+ residual" },
+        },
+        {
+          title: "Dense FFN",
+          steps: [
+            { l: "RMSNorm", s: "on the input" },
+            { l: "SwiGLU", s: "1536 → 12,288 → 1536 (8 × d)", n: true },
+            { l: "RMSNorm on the output", s: "peri-norm", n: true },
+          ],
+          merge: { l: "+ residual" },
+        },
+      ],
+    },
+    outputs: [
+      { l: "Final RMSNorm" },
+      { l: "LM head", s: "untied, z-loss 1e-5 in training" },
+    ],
+  },
 
   olmo3: {
     s: "R+C",
