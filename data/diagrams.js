@@ -1179,6 +1179,61 @@ window.DIAGRAMS = {
   },
 
 
+  minimaxm4: {
+    s: "R",
+    base: "MiniMax M3",
+    caption: "One MiniMax M4 layer, repeated 68 times, drawn from the report (Figure 3 and §2; no model code is published yet). Every layer runs MSA2: 128 query heads share one 256-dim vector that is both key and value, and an indexer fed from layer n − 2 picks 128 blocks of 16 tokens. Layers 0–3 use a dense FFN; the rest route text to 4 of 384 experts plus a shared one, and image tokens by block-wise expert choice.",
+    inputs: [
+      { row: [
+        { l: "Token embedding", s: "vocab not published × 7168", c: "changed" },
+        { l: "MiniMax ViT, ≈ 631M", s: "32 layers, 3D RoPE, 2 × 2 merge MLP", n: true, c: "changed" },
+      ] },
+    ],
+    block: {
+      title: "Decoder layer",
+      repeat: "× 68",
+      stream: "residual stream",
+      note: "Layers 0–3: MSA2 + dense FFN · layers 4–67: MSA2 + MoE · layers 0–1 index from their own input",
+      branches: [
+        {
+          title: "Attention (MSA2)",
+          steps: [
+            { l: "RMSNorm", s: "zero-centered", c: "changed" },
+            { l: "Q and shared-KV projections", s: "128 Q heads / 1 KV, d = 256", n: true, c: "changed" },
+            { l: "QK-norm + partial RoPE", s: "per head; RoPE on 64 of 256 dims", n: true },
+            { l: "Lookahead indexer", s: "input from layer n − 2; 16 heads, d = 128", n: true, c: "changed" },
+            { l: "Pool keys 4 → 1, top-128", s: "blocks of 16; first + local forced", n: true, c: "new" },
+            { l: "Block-sparse MQA", s: "K = full 256, V = 192 non-RoPE dims", n: true, c: "changed" },
+            { l: "Output projection" },
+          ],
+          merge: { l: "+ residual" },
+        },
+        {
+          title: "MoE (layers 4–67)",
+          steps: [
+            { l: "RMSNorm", s: "zero-centered", c: "changed" },
+            { l: "Sigmoid router + bias", s: "text: top-4 of 384, renormalized", c: "changed" },
+            { l: "Image tokens: expert choice", s: "each expert picks its top tokens per image run", n: true, c: "new" },
+            { row: [
+              { l: "4 experts", s: "SwiGLU 5120, FP4", c: "changed" },
+              { l: "1 shared expert", s: "SwiGLU 5120, FP8", c: "changed" },
+            ] },
+            { l: "Weighted sum" },
+          ],
+          merge: { l: "+ residual" },
+        },
+      ],
+    },
+    outputs: [
+      { l: "Final RMSNorm" },
+      { row: [
+        { l: "LM head" },
+        { l: "DSpark drafter", s: "5 dense layers, no gradient to the model", n: true, c: "new" },
+      ] },
+    ],
+  },
+
+
   minimaxm3: {
     s: "R+C",
     caption: "One MiniMax M3 layer, repeated 60 times. Attention is plain GQA with per-head QK-norm and partial RoPE; in MSA layers a small indexer first picks 16 blocks of 128 tokens per KV group, and attention reads only those. The FFN is a sigmoid-routed MoE with gpt-oss-style clamped SwiGLU experts.",

@@ -4403,6 +4403,209 @@ window.MODELS = [
 
   /* ------------------------------------------------------------------ */
   {
+    id: "minimaxm4",
+    glance: {"date": "2026-12-03", "attn": "MSA2: shared-KV MQA, top-128 blocks of 16", "moe": "384 → 4 + 1 shared", "tokens": "n/d", "report": "Report", "sig": "2.74T multimodal MoE where 128 query heads share one 256-dim KV vector; 28 RL experts merged by on-policy distillation"},
+    benchSource: { s: "R", t: "Technical report, Table 2. All M4 scores are at Max effort with temperature 1.0 and top-p 0.95. Appendix B gives each benchmark's harness and who ran it: some are MiniMax's own runs, some come from Artificial Analysis, Vals, Arena or other leaderboards. Notes give the report's own number for an on-page rival where one exists, since those runs can differ from the rival lab's." },
+    name: "MiniMax M4",
+    org: "MiniMax",
+    released: "2026-12-03 (technical report; MiniMax API, M Plan and MiniMax Code). Weights not yet released",
+    license: "Weights not yet released: the GitHub README says \"We will release the weights soon\". The report and API docs call M4 open-weight; no license is published yet",
+    params: { total: "2.74T", active: "66B" },
+    contextShort: "1M",
+    modalitiesShort: "Text, image, video → text",
+    tagline:
+      "MiniMax's flagship, about 6× the size of MiniMax M3. Every layer runs MiniMax Sparse Attention 2: all 128 query heads share one 256-dim vector per token that serves as both key and value, and a small indexer that runs two layers ahead picks 128 blocks of 16 tokens for each query. Post-training trains 28 domain experts with RL in parallel, then merges them into one model by multi-teacher on-policy distillation.",
+    disclosure: { arch: "detailed", pretrain: "partial", sft: "partial", rl: "detailed" },
+    docs: [
+      { kind: "R", label: "MiniMax-M4 technical report (PDF in MiniMax-AI/MiniMax-M4)", url: "https://github.com/MiniMax-AI/MiniMax-M4/blob/main/docs/MiniMax_M4_Technical_Report.pdf" },
+      { kind: "B", label: "MiniMax API docs: text generation (M4 overview, effort levels)", url: "https://platform.minimax.io/docs/guides/text-generation" },
+      { kind: "B", label: "MiniMax API docs: pay-as-you-go pricing", url: "https://platform.minimax.io/docs/guides/pricing-paygo" },
+      { kind: "B", label: "MiniMax release notes (2026-12-03)", url: "https://platform.minimax.io/docs/release-notes/models" },
+      { kind: "C", label: "GitHub README (release status; no Hugging Face card, config or code yet)", url: "https://github.com/MiniMax-AI/MiniMax-M4" },
+      { kind: "X", label: "TestingCatalog: MiniMax rolls out 3T-parameter M4 on APIs and Code", url: "https://www.testingcatalog.com/minimax-rolls-out-3t-parameter-m4-model-on-apis-and-code/" },
+    ],
+    layers: Array.from({ length: 68 }, (_, i) => ({ mixer: "sparse", ffn: i < 4 ? "dense" : "moe" })),
+    layersNote: "68 layers from the report (§4.2): the first four use dense FFNs and the rest are MoE. Every layer uses MSA2. Layers 0–1 index from their own input; from layer 2 on, each layer's indexer reads the residual stream of the layer two below. No config.json yet, so the layout is not checked against code.",
+    kv: { globalLayers: 68, swaLayers: 0, window: 0, kvHeads: 1, headDim: 256, stateBytes: 0, stateLabel: "", perTokenBytes: 68 * 256 * 1 + 68 * 32 * 2, fixedBytes: 0, perTokLabel: "shared KV per token, 8-bit (68 layers × 256) + 4×-pooled index key, BF16", fixedLabel: "none", note: "One 256-dim vector per layer serves as both key and value, stored in 8 bits: the report sizes a 16-token block at 4 KiB, one SSD page. The index key (128 dims, one per 4 tokens) is assumed BF16, since the report does not give its storage format. MSA2 keeps every block and reads only 128 per query. MFlashKV can offload the KV blocks to SSD and keep only the index in HBM." },
+    specs: {
+      params: { v: "2.74T total / 66B active. Routed and shared experts account for ≈ 2.71T of the total (64 MoE layers × 385 SwiGLU experts × 3 × 7168 × 5120) and ≈ 35.2B of the active (5 experts per layer). The other ≈ 31B active covers attention, the indexers, the 4 dense FFNs and the embeddings, split unpublished. Separate 631M ViT", s: "R+D" },
+      sparsity: { v: "2.4% (66B / 2.74T)", s: "D" },
+      layers: { v: "68: 4 dense + 64 MoE", s: "R" },
+      hidden: { v: "7168", s: "R" },
+      vocab: { v: "Not published", s: "" },
+      context: { v: "1M (API: 1,000,000). Pretrained at 24K, then extended with YaRN to 192K and 1M in mid-training", s: "R+B" },
+      mixer: { v: "MiniMax Sparse Attention 2 in every layer: shared-KV MQA with exact softmax over the 128 blocks of 16 tokens that the index branch picks", s: "R" },
+      heads: { v: "128 / 1 / 256. The shared vector is the key, and its 192 non-rotary dims are the value", s: "R" },
+      pattern: { v: "No local layers. Each query reads 128 blocks of 16 tokens (2,048 tokens). The first block and the query's local blocks are always included. MSA in M3 used 16 blocks of 128", s: "R" },
+      position: { v: "Partial RoPE on 64 of 256 dims, with the value taken only from the 192 non-rotary dims. YaRN with the scale set from 24K at each stage and no attention-temperature term. Main and index branches share frequencies. Text and vision tokens share 1D positions", s: "R" },
+      attnExtras: { v: "Per-head QK-Norm, with weight decay applied to its scales. Index branch: 16 index heads, one 128-dim index key with RoPE on 64 dims. Keys are pooled 4 → 1 by a learned per-layer softmax query. Each block is scored by its max over heads and windows. Lookahead m = 2. The indexer is trained by KL to each 8-head group's attention, with its input detached", s: "R" },
+      ssm: { v: "—", s: "" },
+      moe: { v: "384 routed / top-4", s: "R" },
+      shared: { v: "1 (width 5120)", s: "R" },
+      expertDim: { v: "5120", s: "R" },
+      latent: { v: "No", s: "R" },
+      routing: { v: "Text: sigmoid affinities plus a per-expert bias choose the top-4. Weights are the unbiased scores renormalized over those 4. A bounded signed counter sets the bias step size, and an auxiliary balance loss is also used. Vision: block-wise expert choice inside each contiguous run of image tokens. Only text tokens feed the load statistics", s: "R" },
+      dense: { v: "4 (layers 0–3); width not published", s: "R" },
+      act: { v: "SwiGLU experts", s: "R" },
+      norm: { v: "Zero-centered RMSNorm (pre-norm); plain residual adds", s: "R" },
+      head: { v: "Not published", s: "" },
+      mtp: { v: "One MTP module trained jointly from scratch to speed convergence. From the 1M stage on it is replaced by a 5-layer dense DSpark drafter that gets no gradient into the main model. RL co-trains the drafter on the anchors where rollouts actually start drafting", s: "R" },
+      kv: { v: "≈ 21.3 KiB per token as served: 68 × 256 B of 8-bit shared KV plus a 128-dim index key per 4 tokens per layer (BF16 assumed, 4.25 KiB). ≈ 38.3 KiB if the KV were BF16. About 1/6 of M3's 134 KiB", s: "R+D" },
+      state: { v: "None", s: "" },
+      precision: { v: "Weights not released. QAT from the 1M stage through RL: routed experts in block-scaled FP4 (1D blocks, no Hadamard), attention and shared-expert linears in FP8, sparse-attention qkv in FP8 E4M3 without block scaling, indexer q and k in FP4. Rollouts and serving use the same format", s: "R" },
+      modalities: { v: "Text, images and video in; text out. Computer use through MiniMax's Computer-Use MCP", s: "R+B" },
+      encoders: { v: "MiniMax ViT, ≈ 631M, ViT-H dimensions: 32 layers, 80-dim heads, GELU, pre-LayerNorm, biases. No absolute positions and no CLS token; 3D RoPE gives 26 dims to each axis. Patches are 2 × 14 × 14 (frame pairs), images are resized to multiples of 28 px, and video segments hold at most 4 compressed frames. Two GELU MLPs project and merge 2 × 2 patches into one token (4× fewer for images, 8× for video). CoCa-pretrained", s: "R" },
+    },
+    paramBreakdown: null,
+    highlights: [
+      { t: "<b>One KV vector for 128 heads.</b> MSA2 caches a single 256-dim vector per token per layer that serves as both key and value, with 4× less KV than M3's MSA. The value uses only the 192 dims without RoPE. MiniMax avoids DeepSeek-V4's VO-RoPE trick here, because undoing the rotation in BF16 or FP8 leaves rounding errors on outlier channels.", s: "R" },
+      { t: "<b>Smaller blocks, same budget.</b> Sharing one KV head keeps the kernel compute-dense at any block size, so MSA2 picks 128 blocks of 16 tokens instead of 16 of 128. Each query still reads 2,048 tokens, chosen 8× more finely. Against MSA the kernel is 3.98× faster in BF16 forward, 1.54× in backward, 4.48× in FP8 prefill and 8.00× in FP8 decode.", s: "R" },
+      { t: "<b>The indexer looks two layers ahead.</b> Layer n picks its blocks from layer n−2's state after attention and before the MoE. That leaves two MoE blocks and one attention block of time to fetch the chosen KV blocks from host memory or SSD, with the KV laid out so that one 16-token block fills one 4 KiB page.", s: "R" },
+      { t: "<b>Scale out, then scale in.</b> 28 RL experts train in parallel from one SFT checkpoint, spread across clusters (Coding 9, Terminal & Agent 6, Computer Use 4, and 9 in other domains). Multi-teacher on-policy distillation then merges them. The student samples, and the domain's expert scores the same tokens.", s: "R" },
+      { t: "<b>Trained to run on domestic chips.</b> FP4 experts and FP8 attention are trained in from the 1M stage on. MiniMax reports 1,589 tokens/s per chip at 100 tokens/s per user on Huawei's Ascend 950DT, which matches GB300 peers on SemiAnalysis InferenceX figures with half the HBM and 0.13× the FP4 compute.", s: "R" },
+    ],
+    refs: {
+      arch: [
+        { label: "Report §2 (MSA2, vision, Muon, MoE, QAT, drafter, RoPE)", url: "https://github.com/MiniMax-AI/MiniMax-M4/blob/main/docs/MiniMax_M4_Technical_Report.pdf", s: "R" },
+        { label: "Report §4.2 (model configuration)", url: "https://github.com/MiniMax-AI/MiniMax-M4/blob/main/docs/MiniMax_M4_Technical_Report.pdf", s: "R" },
+        { label: "API docs: model overview", url: "https://platform.minimax.io/docs/guides/text-generation", s: "B" },
+      ],
+      pretrain: [{ label: "Report §4", url: "https://github.com/MiniMax-AI/MiniMax-M4/blob/main/docs/MiniMax_M4_Technical_Report.pdf", s: "R" }],
+      sft: [{ label: "Report §5 (mid-training and SFT)", url: "https://github.com/MiniMax-AI/MiniMax-M4/blob/main/docs/MiniMax_M4_Technical_Report.pdf", s: "R" }],
+      rl: [{ label: "Report §6.1–6.4 (MSynth, domain RL, MOPD, Forge)", url: "https://github.com/MiniMax-AI/MiniMax-M4/blob/main/docs/MiniMax_M4_Technical_Report.pdf", s: "R" }],
+      tricks: [
+        { label: "Report §2–3, §6.2–6.4, appendix C", url: "https://github.com/MiniMax-AI/MiniMax-M4/blob/main/docs/MiniMax_M4_Technical_Report.pdf", s: "R" },
+      ],
+      ablations: [
+        { label: "Report §3.1, §6.2.3, §6.3.3–6.3.4, §6.4", url: "https://github.com/MiniMax-AI/MiniMax-M4/blob/main/docs/MiniMax_M4_Technical_Report.pdf", s: "R" },
+      ],
+      bench: [
+        { label: "Report §6.5, Table 2, appendix B", url: "https://github.com/MiniMax-AI/MiniMax-M4/blob/main/docs/MiniMax_M4_Technical_Report.pdf", s: "R" },
+      ],
+    },
+    tricks: [
+      { cat: "Architecture", name: "Rotary-free values", t: "Keys use the whole 256-dim shared vector with RoPE on 64 dims, while values use only the 192 dims without RoPE. The attention output then carries no absolute position, and no inverse rotation is needed. The report gives this as the reason not to use VO-RoPE, whose cancellation breaks under BF16/FP8 rounding, worst on a token attending to itself.", s: "R" },
+      { cat: "Long context", name: "Pooled index keys", t: "Each run of 4 consecutive index keys inside a document is pooled into one, weighted by a softmax against a learned per-layer query. This cuts indexer compute and index-cache size by 4×, leaving 4 index keys per 16-token block. The main branch still attends to the full keys.", s: "R" },
+      { cat: "Long context", name: "YaRN without temperature", t: "YaRN rescales the RoPE frequencies, but its attention-temperature term is dropped because MSA2 reads 2,048 tokens at any context length. At each stage the scale is set from the 24K pretraining length rather than compounded, and the optimizer state is reset.", s: "R" },
+      { cat: "Optimization & stability", name: "Muon with split matrices", t: "Muon updates every 2-D matrix except embeddings, LM heads and the ViT, scaled by 0.2·√max(m, n) to match AdamW's update RMS. Q/K/V and the index-query projection are orthogonalized per head, fc1 as separate gate and up halves, and the MTP fusion projection in its two halves, then put back together.", s: "R" },
+      { cat: "Optimization & stability", name: "10-step Newton–Schulz schedule", t: "Even 10 Polar Express steps left the update RMS of a few early and late layers well below 0.2, because their momentum matrices have tiny singular values. MiniMax's own coefficients (appendix C, starting a = 4.73, b = −12.34, c = 8.80 and ending at 2, −1.5, 0.5) push singular values as small as 1e-5 close to 1.", s: "R" },
+      { cat: "Optimization & stability", name: "Lower Muon momentum for distillation", t: "During MOPD, momentum 0.95 overshot early and settled at a worse expert–student gap. At 0.80 the current gradient gets 36% of the weight after Nesterov lookahead. Measured random-walk drift across the 64 router layers fell to 0.464× (0.466× predicted).", s: "R" },
+      { cat: "Numerics", name: "QAT through RL", t: "From the 1M stage through SFT and RL, the forward pass uses the serving formats: FP4 routed experts, FP8 attention and shared-expert linears, FP4 indexer q/k. Backward GEMMs run in BF16 on the dequantized forward operands. RL itself trains in FP4, using stochastic rounding or high-precision master weights to start.", s: "R" },
+      { cat: "MoE", name: "Expert choice for image tokens", t: "Neighbouring image tokens tend to pick the same experts. Inside each contiguous run of visual tokens, every expert takes its top-c tokens instead, which caps each expert's visual load without leaking future tokens. Visual tokens never feed the bias update or the balance loss.", s: "R" },
+      { cat: "RL", name: "Joint token and turn penalty", t: "Effort control extends DeepSeek-V4.1-Flash's exponential length penalty with a turn penalty, both made group-relative by quantiles and capped below the reward margin. Against the length penalty alone, trajectories end about 20% shorter, with fewer, longer turns. At each effort level DeepSWE v1.1 scores higher on mini-SWE-agent and OpenCode.", s: "R" },
+      { cat: "Distillation", name: "Staged horizon expansion", t: "MOPD first trains on truncated trajectory prefixes, where the expert's scores are reliable, and lengthens the horizon per domain only when the expert relies on late behaviour such as final checks. Clipped expert–student log-prob gaps serve as token advantages under CISPO, with no outcome reward.", s: "R" },
+      { cat: "Infrastructure", name: "Delta-based expert hot-switching", t: "One MOPD run can score with more than 40 experts. Experts share serving instances and swap weights from a distributed DRAM/SSD pool over RDMA. A 3T-class model switches in under 10 s, compressed weight deltas from the shared base are 1–10% of a full checkpoint, and loading from the filesystem took over 100 s.", s: "R" },
+      { cat: "Inference", name: "Rollout Anchor Replay", t: "The DSpark drafter co-trains with the policy during RL, sampling its training anchors from the positions where rollouts actually started drafting. A frozen drafter's expected acceptance length fell from 4.42 to 4.23, and plain joint training did no better. With RAR it held at 4.4–4.6.", s: "R" },
+    ],
+    ablations: [
+      {
+        title: "MSA2 kernel against MSA",
+        s: "R",
+        setup: "Sparse-attention kernel TFLOP/s relative to MSA (M3's attention, = 1×), for MiniMax's MSA2 kernels. Figure 6 also plots QSA, GLM DSA and DeepSeek-V4-Pro CSA, whose bars the text does not give as numbers.",
+        heads: ["Workload", "", "Against"],
+        cols: ["Speed-up"],
+        unit: "×",
+        digits: 2,
+        rows: [
+          { k: "BF16 forward (training)", vs: "MSA", v: [3.98] },
+          { k: "BF16 backward (training)", vs: "MSA", v: [1.54] },
+          { k: "FP8 prefill (inference)", vs: "MSA", v: [4.48] },
+          { k: "FP8 decode (inference)", vs: "MSA", v: [8.00] },
+        ],
+        notes: [
+          { t: "The gains come from sharing one KV head: 128 query heads read the same vector, which raises arithmetic intensity by over an order of magnitude and lets the block size drop from 128 to 16 without starving the kernel.", s: "R" },
+        ],
+      },
+      {
+        title: "Muon momentum in MOPD",
+        s: "R",
+        setup: "Mean expert–student log-probability gap at its plateau during multi-teacher on-policy distillation, by Muon momentum β, from Figure 18 and the text. Closer to zero is better.",
+        heads: ["Momentum β"],
+        cols: ["Plateau gap"],
+        unit: "",
+        digits: 3,
+        heat: "none",
+        best: ["high"],
+        rows: [
+          { k: "0.95 (default)", v: [-0.060], verdict: "rejected", note: "Sharp early drop, then a worse plateau" },
+          { k: "0.80", v: [-0.048], verdict: "kept", note: "Recovers quickly" },
+          { k: "0.50", v: [null], note: "Same plateau as 0.80; no number given" },
+        ],
+      },
+      {
+        title: "Post-training systems",
+        s: "R",
+        setup: "Single changes to Forge, MiniMax's RL infrastructure, each against the baseline named. Cells are the reported changes in percent.",
+        heads: ["Change", "", "Against"],
+        cols: ["Change"],
+        unit: "%",
+        heat: "none",
+        rows: [
+          { k: "Predictive P/D scheduling", vs: "Fixed prefill/decode split", v: [51], note: "Completed trajectories per unit time" },
+          { k: "Predictive P/D scheduling", vs: "Reactive P/D switching", v: [13] },
+          { k: "Fast-lane semi-async RL", vs: "Without the fast lane", v: [-68], note: "P99 off-policy staleness (P90: −37%); throughput unchanged" },
+          { k: "Rollout-driven EPLB", vs: "No EPLB", v: [15], note: "Training efficiency ≈ +15%; rollout decode +18%, prefill +6% at small EP" },
+          { k: "Shared vision encoder", vs: "ViT run separately in rollout and training", v: [4.6], note: "End-to-end throughput on multimodal RL" },
+        ],
+        notes: [
+          { t: "Staged horizon expansion in MOPD closed about 80% or more of the gap to each expert in 10–15% of the GPU-hours of full-length training, and reached the expert within 40% of the full-length budget. Full-length training was still below the expert on DeepSWE v1.1 and ProgramBench after more than 2.5× that compute.", s: "R" },
+        ],
+      },
+    ],
+    pretrain: {
+      headline: "Natively multimodal pretraining at 24K context with sparse attention from the start. The report gives no token count.",
+      stats: [
+        { k: "Tokens", v: "Not published", s: "" },
+        { k: "Context", v: "24K", s: "R" },
+        { k: "Schedule", v: "WSD, peak LR 2e-5, weight decay 0.1; Muon (AdamW for embeddings, LM head, ViT and non-matrix parameters)", s: "R" },
+        { k: "Mid-training and RL compute", v: "20% and 21% of pretraining compute; no loss spikes", s: "R" },
+      ],
+      stages: [],
+      mixes: [],
+      notes: [
+        { t: "The corpus covers web, books, scholarly literature, PDFs, code, video and domain visual data. Every text pipeline gained image-aware processing: image filtering, deduplication, image–text relevance and model-based quality scoring. Task-specific visual sets cover alt text, captioning, grounding, OCR, video, GUI interaction and visual coding.", s: "R" },
+        { t: "The ViT is CoCa-pretrained, then trained inside a VLM, where its absolute positions are replaced by 3D RoPE. M4 takes only the encoder weights and initializes the projector from scratch. Both then train with the LLM at 0.1× its learning rate, and the ViT stays on AdamW because switching it to Muon hurt.", s: "R" },
+      ],
+    },
+    sft: {
+      headline: "Three mid-training stages, each started from the last: 192K with agent trajectories at scale, 1M, then SFT. The optimizer is reset at every stage.",
+      stats: [
+        { k: "Effort levels", v: "low, medium, high, xhigh, max (API: output_config.effort)", s: "R+B" },
+        { k: "Harnesses", v: "Dozens, including Claude Code, Codex, OpenCode, Pi, WorkBuddy and MiniMax Code", s: "R" },
+      ],
+      stages: [
+        { name: "Stage 1: long context + agentic foundation", tokens: "n/d", tokensB: null, detail: "24K → 192K. Agent trajectories come in at scale while natural data stays heavily represented, both for long-range dependencies and to limit forgetting. LR warms up, then decays linearly.", s: "R" },
+        { name: "Stage 2: 1M extension", tokens: "n/d", tokensB: null, detail: "192K → 1M with the same natural/trajectory balance and length buckets re-tuned for 1M. LR held at stage 1's final value. QAT starts here, and so does DSpark drafter training.", s: "R" },
+        { name: "Stage 3: SFT", tokens: "n/d", tokensB: null, detail: "Trajectory-dominated SFT data in ChatML with stage 2's YaRN setting; short warm-up, then cosine decay.", s: "R" },
+      ],
+      mixes: [],
+      notes: [
+        { t: "Trajectories are filtered, deduplicated, decontaminated against benchmarks and rebalanced across domains, harnesses and query types. Rather than drop imperfect ones, MiniMax rewrites weak segments or masks flawed turns out of the loss. They cover six verticals: Coding, Cowork, computer use, Design, recursive self-improvement and Cyber.", s: "R" },
+      ],
+    },
+    rl: {
+      headline: "28 domain RL experts trained in parallel with CISPO, then merged into one model by multi-teacher on-policy distillation (MOPD).",
+      stats: [
+        { k: "Expert tracks", v: "28: Coding 9, Terminal & Agent 6, Computer Use 4, Design & Artifacts 2, Science 2, Finance 2, Cyber 1, Other 2", s: "R" },
+        { k: "Objective", v: "CISPO in both RL and MOPD", s: "R" },
+        { k: "Precision", v: "FP4 RL", s: "R" },
+      ],
+      methods: [
+        { name: "MSynth task synthesis", t: "A standard pipeline mines real-world scenarios, three targeted pipelines fill gaps the model shows, and every candidate task passes Mill, an Author → Solver → Reviewer refinement loop. Tasks follow the Harbor format: query, world (environment) and verifier.", s: "R" },
+        { name: "Domain RL", t: "Rewards are the domain's own checks: tests for code, executable checks and rubrics for cowork, final environment state for computer use, and speed-up only after correctness for kernels. Rule-based penalties hit invalid tool calls, repeated actions and over-broad file searches. Ultra-long tasks train on partial segments and resume later. AdamW's ε is tuned to damp the small residual gradients that low-probability tokens send to the LM head, embeddings and norms, which otherwise cause drift.", s: "R" },
+        { name: "Reasoning-effort control", t: "Five effort levels trained with a joint exponential token penalty and turn penalty, group-relative by quantiles. Low → max adds 18.3, 10.6 and 7.4 points at 1.5×, 1.9× and 5.7× the output tokens on Code++ (internal), OSWorld v2.1 and Frontier Finance.", s: "R" },
+        { name: "MOPD", t: "The student samples, and only its domain's frozen expert scores the sampled tokens by batched prefill. The clipped log-prob gap is the advantage, with no full-vocabulary logits and no expert rollouts. Domain weights depend on each expert's in-domain gain, out-of-domain effect, token efficiency and how hard the skill is for the student to absorb. Experts can be swapped in between stages.", s: "R" },
+        { name: "Forge", t: "Rollout and trainer share one accelerator pool. Prefill and decode instances switch roles in place in 5–10 s, driven by forecasts from the AFlow agent runtime. Predicted long-tail trajectories go early to low-latency Fast MegaEngine decoders and finish while training runs. Tree-MSA trains each agent trajectory's calls as one prefix tree, so shared history is computed once.", s: "R" },
+      ],
+      notes: [
+        { t: "The report lists its limits: the merged model does not always match the best expert's score or token efficiency, teachers can conflict, there is still a gap to frontier proprietary models in software work, and real-world computer use is often slower than doing the task by hand.", s: "R" },
+        { t: "The cryptanalysis and repository-auditing results in §6.6 come from an internal cybersecurity checkpoint, not the released model.", s: "R" },
+      ],
+    },
+  },
+
+  /* ------------------------------------------------------------------ */
+  {
     id: "minimaxm3",
     glance: {"date": "2026-06-01", "attn": "MSA block-sparse GQA", "moe": "128 → 4 + 1 shared", "tokens": "n/d", "report": "Paper (MSA)", "sig": "Native multimodal MoE where each query reads 16 of its KV blocks"},
     benchSource: { s: "B+C", t: "MiniMax M3 launch blog and the model card's benchmark chart (same numbers). Coding runs on internal infrastructure, mostly with Claude Code as the scaffold; Terminal-Bench 2.1 uses Terminus 2 with a 2 h timeout." },
@@ -7346,6 +7549,7 @@ window.BENCHMARKS = [
       dsv4pro: { v: 12.4, n: "-0813" },
       mimo26: { v: 34.9 }, dsv41: { v: 31.2, n: "-1017: 42.3 (Claude Code)" } } },
   { cat: "Agentic coding", name: "ProgramBench", unit: "%", cmp: false, scores: {
+      minimaxm4: { v: 40.0, n: "OpenCode v2.2.7, metric not stated; the report lists Kimi K3.1 Pro at 31.5" },
       ergo: { v: 23.5, n: "Almost resolved; Amazon lists Kimi K3.1 Pro at 24.1" },
       qwen4max: { v: 31.5, n: "metric not stated; the blog chart lists Kimi K3.1 at 25.0" },
       kimik31: { v: 31.5, n: "binary: share of tasks scoring ≥ 95%; Claude Code" },
@@ -7429,6 +7633,7 @@ window.BENCHMARKS = [
       glm53: { v: 78.1, n: "dominance, run by Proximal, 2026-08-14" },
       kimik3: { v: 81.2, n: "dominance score, 2026-07-16" }, } },
   { cat: "Agentic coding", name: "SWE-Marathon", unit: "%", cmp: false, scores: {
+      minimaxm4: { v: 44.0, n: "v1.2 (Abundant AI); the report lists Kimi K3.1 Pro at 39.2" },
       inkling2s: { v: 38.8, n: "v1.1" },
       kimik31: { v: 51.7, n: "v1.1, Claude Code harness" },
       glm53: { v: 42.5, n: "v1.1, Claude Code; Z.ai lists Kimi K3 at 48.1 on v1.1" },
@@ -7443,6 +7648,7 @@ window.BENCHMARKS = [
       minimaxm3: { v: 27.7, n: "archipelago ReAct, Sonnet 4.6 judge" },
       kimik3: { v: 41.0, n: "Mercor leaderboard" }, } },
   { cat: "Agentic coding", name: "PostTrainBench", unit: "%", cmp: false, scores: {
+      minimaxm4: { v: 38.2, n: "v1.2, MiniMax's run; the report lists Kimi K3.1 Pro at 36.5" },
       inkling2s: { v: 31.9, n: "v1.2, Thoughtful; run in Claude Code (HF card)" },
       kimik31: { v: 36.5, n: "v1.2, Claude Code on H20; DeepSeek-V4.1-Flash-1017 as judge" },
       hy4: { v: 35.6, n: "v1.1" },
@@ -7451,6 +7657,7 @@ window.BENCHMARKS = [
       kimik3: { v: 36.6, n: "Harbor, 3 runs on H20" },
       glm53: { v: 39.8, n: "Claude Code, 3-run weighted mean" }, } },
   { cat: "Agentic coding", name: "FrontierCode 2.0", unit: "%", scores: {
+      minimaxm4: { v: 33.0, n: "Artificial Analysis, Stirrup; the report lists Kimi K3.1 Pro at 25.5" },
       inkling2m: { v: 15.1, n: "stirrup v0.2.1" },
       inkling2s: { v: 25.4, n: "Artificial Analysis; stirrup v0.2.1 (HF card)" },
       ml4: { v: 19.7, n: "Cognition, private benchmark" }, } },
@@ -7488,6 +7695,7 @@ window.BENCHMARKS = [
   { cat: "Safety", name: "KORA Benchmark", unit: "idx", scores: {
       ml4: { v: 1.765, n: "mean score on a 0–2 scale; preview 1.691" }, } },
   { cat: "Tool use & agents", name: "Vals Finance Agent v2.1", unit: "%", scores: {
+      minimaxm4: { v: 66.7, n: "Vals; the report calls it Finance Agent v2" },
       inkling2m: { v: 56.5, n: "Vals" },
       inkling2s: { v: 67.5, n: "Vals" },
       ml4: { v: 61.72, n: "Vals" }, } },
@@ -7497,6 +7705,7 @@ window.BENCHMARKS = [
       kimik31: { v: 23.7, n: "all-pass rate, 1,251 public tasks, AA Stirrup harness; version not stated" },
       ml4: { v: 15.83, n: "Vals" }, } },
   { cat: "Agentic coding", name: "Terminal-Bench-Science 0.1", unit: "%", scores: {
+      minimaxm4: { v: 42.9, n: "version not stated; the report lists Kimi K3.1 Pro at 38.1" },
       ergo: { v: 21.3, n: "Amazon's run; it lists Kimi K3.1 Pro at 35.7" },
       inkling2m: { v: 1.4, n: "mini-swe-agent v2.4.6" },
       inkling2s: { v: 5.7, n: "Artificial Analysis; mini-swe-agent v2.4.6 (HF card)" },
@@ -7512,6 +7721,7 @@ window.BENCHMARKS = [
   { cat: "Tool use & agents", name: "OfficeQA Pro v2", unit: "%", scores: {
       kimik31: { v: 64.4, n: "Claude Code; PDFs as page images; v1: 67.4" }, } },
   { cat: "Tool use & agents", name: "OSWorld v2.1", unit: "%", scores: {
+      minimaxm4: { v: 80.0, n: "Full Set, Claude Code + MiniMax Computer-Use MCP" },
       kimik31: { v: 79.6, n: "Kimi Agent harness" }, } },
   { cat: "Multimodal", name: "PerceptionBench", unit: "%", scores: {
       inkling2m: { v: 57.5 },
@@ -7521,6 +7731,7 @@ window.BENCHMARKS = [
       qwen4max: { v: 52.69, n: "Qwen in-house work suite; Qwen3.8-Max 47.74" },
     } },
   { cat: "Agentic coding", name: "CodeArena (Elo)", unit: "elo", cmp: false, scores: {
+      minimaxm4: { v: 1725, n: "WebDev Overall, 2026-12-03; M4 rated by AutoEval, rivals by human votes" },
       qwen4max: { v: 1750, n: "LM Arena (blog)" },
     } },
   { cat: "Tool use & agents", name: "AA-Briefcase v1.1 (Elo)", unit: "elo", scores: {
@@ -7543,9 +7754,11 @@ window.BENCHMARKS = [
       inkling2s: { v: 36.7, n: "without Python; see the tools row" },
     } },
   { cat: "Composite", name: "Vals Index v2.2", unit: "%", scores: {
+      minimaxm4: { v: 61.7, n: "Vals; the report lists Kimi K3.1 Pro at 60.9" },
       inkling2m: { v: 46.5 },
     } },
   { cat: "Agentic coding", name: "Vibe Code Bench v1.1", unit: "%", scores: {
+      minimaxm4: { v: 76.4, n: "v1.1.1, Vals private set" },
       inkling2m: { v: 77.9, n: "OpenHands (Vals)" },
     } },
   { cat: "Agentic coding", name: "SWE-bench Multimodal v2", unit: "%", scores: {
@@ -7588,9 +7801,11 @@ window.BENCHMARKS = [
       inkling2m: { v: 23.2, n: "pi harness (Vals)" },
     } },
   { cat: "Tool use & agents", name: "Excel Modeling Benchmark v1.1", unit: "%", scores: {
+      minimaxm4: { v: 72.8, n: "EMB, Vals; version not stated" },
       inkling2m: { v: 66.0 },
     } },
   { cat: "Tool use & agents", name: "Tax Agent Bench", unit: "%", scores: {
+      minimaxm4: { v: 44.5, n: "Vals" },
       inkling2m: { v: 14.1 },
     } },
   { cat: "Tool use & agents", name: "AA-AnalystAgent", unit: "%", scores: {
@@ -7621,12 +7836,45 @@ window.BENCHMARKS = [
       inkling2m: { v: 23.8, n: "TML-d24-varloop-research card" },
     } },
   { cat: "Agentic coding", name: "FrontierSWE v2", unit: "%", cmp: false, scores: {
+      minimaxm4: { v: 38.8, n: "MiniMax's run; it lists Kimi K3.1 Pro at 34.4 and DeepSeek-V4.1-Flash-1017 at 33.9" },
       ergo: { v: 31.5, n: "score; Amazon's run" },
       dsv41: { v: 28.2, n: "Mean@5, single agent, 20 h; 32.9 multi-agent" } } },
   { cat: "Agentic coding", name: "FrontierML", unit: "%", scores: {
       ergo: { v: 24.5, n: "score; Amazon's run" } } },
   { cat: "Tool use & agents", name: "GDPval-AA 1.0 (weighted score)", unit: "idx", scores: {
       ergo: { v: 86.2, n: "Amazon's run" } } },
+  { cat: "Agentic coding", name: "Terminal-Bench 4.1", unit: "%", scores: {
+      minimaxm4: { v: 56.6, n: "harness for M4 not stated; rivals from Artificial Analysis (mini-swe-agent). Lists Kimi K3.1 Pro at 68.2" } } },
+  { cat: "Agentic coding", name: "SWE-SWEEP", unit: "%", scores: {
+      minimaxm4: { v: 3.9, n: "bugs resolved; mini-swe-agent 2.4.5, 4 runs per task" } } },
+  { cat: "Agentic coding", name: "NL2Repo-Pro", unit: "%", scores: {
+      minimaxm4: { v: 44.3, n: "tokenwave.ai" } } },
+  { cat: "Agentic coding", name: "DesignArena (HTML, Elo)", unit: "elo", cmp: false, scores: {
+      minimaxm4: { v: 1440, n: "human votes, 2026-12-03" } } },
+  { cat: "Agentic coding", name: "PMPP-Hard (MiniMax run)", unit: "%", cmp: false, scores: {
+      minimaxm4: { v: 85.5, n: "Claude Code v2.1.126, 1 run per task; metric differs from the AUC row. Lists Kimi K3.1 Pro at 86.9" } } },
+  { cat: "Agentic coding", name: "FrontierCS 2 (FCI)", unit: "%", scores: {
+      minimaxm4: { v: 46.6, n: "official protocol" } } },
+  { cat: "Agentic coding", name: "FrontierRSI v1.1", unit: "%", scores: {
+      minimaxm4: { v: 15.8, n: "official leaderboard" } } },
+  { cat: "Agentic coding", name: "RSI-Infra Bench", unit: "%", scores: {
+      minimaxm4: { v: 22.5, n: "official results" } } },
+  { cat: "Tool use & agents", name: "Agent Arena Index (Elo)", unit: "elo", cmp: false, scores: {
+      minimaxm4: { v: 1194, n: "Arena overall index, 2026-12-03" } } },
+  { cat: "Tool use & agents", name: "GDPx v1.0", unit: "%", scores: {
+      minimaxm4: { v: 5.3, n: "SemiAnalysis" } } },
+  { cat: "Reasoning & knowledge", name: "Analog Design Bench", unit: "%", scores: {
+      minimaxm4: { v: 88.7, n: "Claude Code, 3 runs per task" } } },
+  { cat: "Reasoning & knowledge", name: "Razavi-Bench", unit: "%", scores: {
+      minimaxm4: { v: 94.3, n: "MiniMax's run, official protocol" } } },
+  { cat: "Tool use & agents", name: "Vals Finance Index", unit: "%", scores: {
+      minimaxm4: { v: 63.7, n: "Vals" } } },
+  { cat: "Tool use & agents", name: "Frontier Finance", unit: "%", cmp: false, scores: {
+      minimaxm4: { v: 64.1, n: "MiniMax's LangChain reimplementation of Finance Agent v2; 3 M3.1-Flash judge runs, majority vote" } } },
+  { cat: "Tool use & agents", name: "Banker Tool Bench", unit: "%", scores: {
+      minimaxm4: { v: 75.5, n: "OpenCode 1.17.18, M3.1-Flash judge" } } },
+  { cat: "Tool use & agents", name: "YC-Bench (net worth, $M)", unit: "idx", scores: {
+      minimaxm4: { v: 2.9, n: "official harness, mean of seeds 1–3" } } },
 ];
 
 /* Nemotron base-model results (Table 6 of the report). */
@@ -7643,6 +7891,7 @@ window.BASE_BENCHMARKS = {
 
 /* Safety suites differ per lab, so they are listed, not tabulated. */
 window.SAFETY = [
+  { id: "minimaxm4", t: "No safety evaluation published. Mid-training data is filtered for sensitive and toxic content and includes safety-alignment data. One of the 28 RL experts trains on cybersecurity. The report's cryptanalysis and repository-auditing results come from an internal cybersecurity checkpoint, not the released model: it breaks unstandardized schemes such as SHA-3 candidates and past NIST post-quantum candidates, and patches 48.2% of 556 known vulnerabilities in 10 open-source repositories in one unguided run. MiniMax says it notified the authors of the schemes it broke and that no standardized or production cryptography is affected.", s: "R" },
   { id: "ergo", t: "No scores published. Amazon tested harmful content (including role-play, fiction and claimed-authority jailbreaks), agentic behavior in sandboxes (stopping to ask before dangerous actions, resistance to instructions planted in content) and privacy, and had outside firms evaluate offensive cyber, CBRN, loss of control and harmful manipulation under its Frontier Model Safety Framework. A Frontier Model Safety Report is promised. Training data was filtered for hate speech, bias and content that enables hacking.", s: "B+C" },
   { id: "olmicro", t: "Base models with no safety tuning, on a subset of the Olmo 3 safety suite (0–100, higher is better). The 2.7B scores BBQ 47.1, HarmBench 22.8, StrongReject 81.7, WildJailbreak harmful 3.7 and benign 96.0, XSTest 55.3, and WMDP 42.4 (100 minus accuracy on hazardous knowledge). The suite average falls slightly with size: refusal of harmful requests and WMDP drop as the models get more capable, while bias and over-refusal scores rise. After Dolci Think SFT the scores rise with size, and the 1.4B and 2.7B beat Olmo 3 7B Think SFT and Olmo Hybrid 7B Think SFT on the average.", s: "R+C" },
   { id: "glm54", t: "No safety evaluation published. Z.ai's docs say the API will open once a security assessment is complete, and the blog says the weights will be released after \"necessary safety hardening\".", s: "B" },
