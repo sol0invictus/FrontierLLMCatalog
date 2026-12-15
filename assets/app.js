@@ -231,8 +231,8 @@
     return `${m.layers.length} layers · ${parts.join(" · ")}`;
   }
   const layerLegend = (models = MODELS) =>
-    `<div class="legend-row tight">${Object.entries(window.LAYER_KINDS)
-      .filter(([k]) => k !== "attn" || models.some((m) => m.layers.some((l) => l.mixer === "attn")))
+    `<div class="legend-row tight">${["global", "sparse", "swa", "attn", "linear", "mamba", "conv", "moe", "dense"].filter((k) => window.LAYER_KINDS[k]).map((k) => [k, window.LAYER_KINDS[k]])
+      .filter(([k]) => models.some((m) => m.layers.some((l) => l.mixer === k || l.ffn === k)))
       .map(([k, v]) => `<span class="lg"><span class="swatch ${k}"></span>${esc(v.label)}</span>`)
       .join("")}<span class="lg muted">Top row: token mixer · bottom row: FFN</span></div>`;
 
@@ -240,7 +240,7 @@
   function stackFigure(m) {
     const S = window.STACKS && window.STACKS[m.id];
     if (!S) return "";
-    const W = 800, ROW = 17, GAP = 3, PITCH = ROW + GAP;
+    const W = 800, ROW = 19, GAP = 3, PITCH = ROW + GAP;
     const colW = 270, colX = [100, 440];
     const nRows = Math.max(...S.columns.map((c) => c.to - c.from + 1));
     const top = 120;                                  // y of the highest row
@@ -248,11 +248,7 @@
     const aid = `st-arrow-${m.id}`;
     const A = `marker-end="url(#${aid})"`;
     const out = [];
-    const T = (x, y, txt, cls, anchor = "start", maxW = 0, extra = "") => {
-      const per = cls === "st-d" ? 6.3 : cls === "st-note" ? 5.7 : 6.9;
-      const fit = maxW && txt.length * per > maxW ? ` textLength="${maxW}" lengthAdjust="spacingAndGlyphs"` : "";
-      return `<text x="${x}" y="${y}" class="${cls}" text-anchor="${anchor}"${fit}${extra}>${esc(txt)}</text>`;
-    };
+    const T = (x, y, txt, cls, anchor = "start", maxW = 0, extra = "") => svgText(x, y, txt, cls, anchor, maxW, extra);
     // Row geometry: column c, layer i -> rectangle (bottom-to-top within the column).
     const geo = {};
     S.columns.forEach((c, ci) => {
@@ -270,9 +266,9 @@
     // Rows
     S.layers.forEach((l) => {
       const g = geo[l.i];
-      out.push(`<rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="3" class="st-row st-${l.mode}"><title>${esc("Layer " + l.i + ": " + l.t)}</title></rect>`);
-      out.push(T(g.x + 7, g.y + 12.5, "L" + l.i, "st-l"));
-      out.push(T(g.x + 38, g.y + 12, l.t, "st-d", "start", g.w - 46));
+      out.push(`<rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="5" class="st-row st-${l.mode}"><title>${esc("Layer " + l.i + ": " + l.t)}</title></rect>`);
+      out.push(T(g.x + 8, g.y + 13, "L" + l.i, "st-l"));
+      out.push(T(g.x + 38, g.y + 13.5, l.t, "st-d", "start", g.w - 46));
     });
     // Shared-KV spans: a rail on the left of each column from the source row to the last borrower.
     const kvEnd = (src) => {
@@ -293,7 +289,7 @@
     (S.engram || []).forEach((i) => {
       const g = geo[i];
       out.push(`<rect x="${g.x - 92}" y="${g.y + 1}" width="46" height="${ROW - 2}" rx="7" class="st-engram"/>`);
-      out.push(T(g.x - 69, g.y + 12, "Engram", "st-tag2", "middle"));
+      out.push(T(g.x - 69, g.y + 13, "Engram", "st-tag2", "middle"));
       out.push(`<line x1="${g.x - 46}" y1="${g.cy}" x2="${g.x - 18}" y2="${g.cy}" class="st-engram-link"/>`);
     });
     // Candidate pool: from the decoder's Full layer to each Reindex layer, on the right.
@@ -314,22 +310,28 @@
     const enc = S.columns[0], dec = S.columns[1];
     const e0 = geo[enc.from], eTop = geo[enc.to], d0 = geo[dec.from], dTop = geo[dec.to];
     const inY = bottom + 26;
-    out.push(`<rect x="${e0.x}" y="${inY}" width="${colW}" height="26" rx="4" class="st-io"/>`);
-    out.push(T(e0.x + colW / 2, inY + 17, S.input, "st-d", "middle", colW - 14));
+    // Input and output boxes wrap to two lines instead of squeezing.
+    const io = (x, y, w, txt, up = false) => {
+      const lines = wrapText(txt, "st-d", w - 16, 2), h = 10 + lines.length * 14, y0 = up ? y - h : y;
+      out.push(`<rect x="${x}" y="${y0}" width="${w}" height="${h}" rx="6" class="st-io"/>`);
+      lines.forEach((ln, k) => out.push(T(x + w / 2, y0 + 17 + k * 14, ln, "st-d", "middle", w - 16)));
+      return { y0, h };
+    };
+    const inBox = io(e0.x, inY, colW, S.input);
     out.push(`<line x1="${e0.x + colW / 2}" y1="${inY}" x2="${e0.x + colW / 2}" y2="${e0.y + ROW + 1}" class="st-flow" ${A}/>`);
     const bx = eTop.x + eTop.w + 12;
     out.push(`<path d="M${eTop.x + colW / 2},${eTop.y} V${top - 8} H${bx} V${bottom + 14} H${d0.x + colW / 2} V${d0.y + ROW + 1}" class="st-bridge" fill="none" ${A}/>`);
     out.push(T(d0.x + colW / 2, bottom + 40, S.bridge, "st-note", "middle", colW + 40));
-    // Outputs above the decoder
-    const oy = top - 92;
+    // Outputs above the decoder, bottom-aligned on one line.
+    const oBase = top - 74;
+    let oy = oBase;
     S.output.forEach((o, k) => {
       const w = (colW - 8) / 2, x = dTop.x + k * (w + 8);
-      out.push(`<rect x="${x}" y="${oy - 4}" width="${w}" height="22" rx="4" class="st-io"/>`);
-      out.push(T(x + w / 2, oy + 11, o, "st-d", "middle", w - 10));
+      oy = Math.min(oy, io(x, oBase, w, o, true).y0);
     });
-    out.push(`<line x1="${dTop.x + colW - 14}" y1="${dTop.y}" x2="${dTop.x + colW - 14}" y2="${oy + 19}" class="st-flow" ${A}/>`);
-    const H = bottom + 54;
-    const vb = `0 ${oy - 14} ${W} ${H - (oy - 14)}`;
+    out.push(`<line x1="${dTop.x + colW - 14}" y1="${dTop.y}" x2="${dTop.x + colW - 14}" y2="${oBase + 1}" class="st-flow" ${A}/>`);
+    const H = Math.max(bottom + 54, inBox.y0 + inBox.h + 10);
+    const vb = `0 ${oy - 12} ${W} ${H - (oy - 12)}`;
     const legend = (S.legend || [["swa", "SWA only"], ["full", "Full: makes main KV and indices"], ["reindex", "Reindex: shared KV, own indices"], ["reuse", "Reuse: shared KV and indices"]])
       .map(([k, l]) => `<span class="lg"><span class="st-swatch st-${k}"></span>${esc(l)}</span>`).join("") +
       (S.engram ? `<span class="lg"><span class="st-swatch st-engram"></span>Engram n-gram memory</span>` : "");
@@ -343,27 +345,199 @@
     </figure>`;
   }
 
-  /* ---------- Block diagram (inline SVG) ---------- */
-  function diagramFigure(m) {
+  /* ---------- Block diagram (inline SVG) ----------
+   * Each step is drawn by kind, so the same operation looks the same on every model:
+   * norm (slim grey bar), proj (white box, also embeddings and heads), core (blue: attention,
+   * SSM, convolution), route (amber, chamfered: routers and sparse indexers), ffn (green, expert
+   * banks as stacked cards), op (violet pill: gates, scales, sums, rotary). The kind is guessed
+   * from the label; a step can set `k` to override it. Each branch sits on a panel tinted by what
+   * it does (mixing tokens or transforming each token), and two-branch layers are drawn as two
+   * columns. An HTML strip above the drawing gives the layer recipe in one line. */
+  // Text measurement for SVG labels: the page uses system fonts, so a canvas measures exactly
+  // what the SVG will draw. Labels wrap onto extra lines instead of being squeezed.
+  const DG_FONTS = {
+    "dg-l": ["600", 13.5, "dg"], "dg-nl": ["600", 13.5, "dg"], "dg-s": ["400", 11.5, "dg"],
+    "dg-m": ["600", 11.5, "mono"], "dg-ph": ["600", 14, "dg"], "dg-psub": ["italic 400", 11, "body"],
+    "dg-ftitle": ["600", 14, "dg"], "dg-stream": ["400", 11.5, "dg"], "dg-tag-t": ["600", 9, "mono"], "dg-pill": ["400", 11, "mono"],
+    "st-l": ["500", 10, "mono"], "st-d": ["400", 11.5, "body"], "st-note": ["400", 11, "body"], "st-title": ["600", 14, "body"],
+    "st-tag": ["600", 10, "mono"], "st-tag2": ["600", 9.5, "mono"],
+  };
+  let dgCtx = null;
+  const dgFontCache = {};
+  function measure(txt, cls) {
+    const key = cls.split(" ")[0];
+    if (!dgCtx) dgCtx = document.createElement("canvas").getContext("2d");
+    if (!dgFontCache[key]) {
+      const [wt, size, fam] = DG_FONTS[key] || DG_FONTS["dg-s"];
+      const stack = getComputedStyle(document.documentElement).getPropertyValue(`--font-${fam}`).trim() || "serif";
+      dgFontCache[key] = `${wt} ${size}px ${stack}`;
+    }
+    dgCtx.font = dgFontCache[key];
+    return dgCtx.measureText(txt).width;
+  }
+  // Greedy word wrap into at most maxLines lines; the last line keeps the remainder (and is
+  // squeezed by the caller if it still overflows). Breaks after spaces only.
+  function wrapText(txt, cls, maxW, maxLines = 2) {
+    if (!txt) return [];
+    if (measure(txt, cls) <= maxW || maxLines < 2) return [txt];
+    const words = txt.split(" ");
+    const lines = [];
+    let cur = "";
+    for (let i = 0; i < words.length; i++) {
+      const next = cur ? cur + " " + words[i] : words[i];
+      if (cur && measure(next, cls) > maxW) {
+        lines.push(cur);
+        if (lines.length === maxLines - 1) { lines.push(words.slice(i).join(" ")); return lines; }
+        cur = words[i];
+      } else cur = next;
+    }
+    lines.push(cur);
+    return lines;
+  }
+  // <text> that squeezes only when the measured width really overflows.
+  function svgText(x, y, txt, cls, anchor = "middle", maxW = 0, extra = "") {
+    const fit = maxW && measure(txt, cls) > maxW ? ` textLength="${maxW.toFixed(1)}" lengthAdjust="spacingAndGlyphs"` : "";
+    return `<text x="${x}" y="${y}" class="${cls}" text-anchor="${anchor}"${fit}${extra}>${esc(txt)}</text>`;
+  }
+  const DG_KINDS = {
+    core: "Attention or convolution",
+    rec: "Recurrent mixing (SSM, linear attention)",
+    ffn: "FFN or experts",
+    route: "Router or sparse indexer",
+    op: "Gate, scale, sum or rotary",
+    proj: "Projection, embedding or head",
+    norm: "Norm",
+  };
+  // Icons drawn in a 12 × 12 box centred on (0,0), stroked white on the kind's colour.
+  const DG_ICONS = {
+    core: "M-4,-2 H3.5 M1.5,-4 L3.5,-2 L1.5,0 M4,2 H-3.5 M-1.5,0 L-3.5,2 L-1.5,4",
+    ffn: "M-4,-3.5 h5.5 v5 h-5.5 z M-1.5,-1 h5.5 v5",
+    route: "M-4.5,0 H-1 M-1,0 L3.5,-3.5 M-1,0 L3.5,3.5 M1.8,-4 L3.8,-3.6 L3.4,-1.6 M1.8,4 L3.8,3.6 L3.4,1.6",
+    op: "M-3,-3 L3,3 M-3,3 L3,-3",
+    rec: "M3.6,1.6 A4.2,4.2 0 1 1 3.2,-2.6 M3.6,-5 V-2.2 H0.8",
+    proj: "M-4,0 H3.5 M0.5,-3 L3.5,0 L0.5,3",
+    norm: "M-4.5,-1.2 q2.25,-2.4 4.5,0 t4.5,0 M-4.5,2.2 q2.25,-2.4 4.5,0 t4.5,0",
+  };
+  const DG_ROLE = {
+    core: ["Token mixing", "tokens exchange information"],
+    ffn: ["Feed-forward", "each token processed on its own"],
+    op: ["Mixing", "streams combined"],
+  };
+  function dgKind(n) {
+    if (n.k) return n.k;
+    const l = n.l;
+    if (/embedding|unembedding|lm head|\bvit\b|encoder|patches|^audio|^image|drafter|\bmtp\b|eagle|loop schedule|\bmlp\b|projector/i.test(l)) return "proj";
+    if (/norm/i.test(l) && !/→|proj|router|indexer|attention|conv|gate|σ|mix|merge|read|clip|latent|delta|then|shuffle|mlp|rope|gqa|q, k, v|^output/i.test(l)) return "norm";
+    if (/router|indexer|indexpool|pool keys|expert choice/i.test(l)) return "route";
+    if (/experts?\b|swiglu|geglu|relu²|\bffn\b/i.test(l)) return "ffn";
+    if (/attention|\bssm\b|scan|delta rule|deltanet|^kda|^gdn|conv|\bmla\b|\bmqa\b|\bgqa\b|sink|^swa\b|c ⊙/i.test(l) && !/projection/i.test(l)) return "core";
+    if (/latent|^q:|^kv\b/i.test(l)) return "proj";
+    if (/σ|softplus|gate|×|√|scale|clip|softcap|λ|\bsum\b|merge|mix|read|attnres|coeffs|rope|yarn|nope/i.test(l)) return "op";
+    return "proj";
+  }
+  // Recurrent token mixers (SSM scans, delta-rule linear attention) get their own tint, matching
+  // the layer strip.
+  const dgSub = (n) => dgKind(n) === "core" && /ssm scan|delta rule|^deltanet|^kda\b|^gdn\b|lightning attention|linear attention/i.test(n.l) ? "rec" : "";
+  // A branch's role: feed-forward if it holds an FFN step, token mixing if it holds a mixing core.
+  const dgFlat = (steps) => steps.flatMap((s) => s.row || [s]);
+  function dgRole(br) {
+    const ks = dgFlat(br.steps).map(dgKind);
+    return ks.includes("ffn") ? "ffn" : ks.includes("core") ? "core" : "op";
+  }
+  function dgIcon(k, x, y, r) {
+    return `<g transform="translate(${x},${y}) scale(${(r / 8).toFixed(3)})"><circle r="8" class="dg-ic dg-ic-${k}"/><path d="${DG_ICONS[k]}" class="dg-ic-p"/></g>`;
+  }
+  function dgGlyph(k) {
+    const body = k === "novel"
+      ? `<rect x="1" y="1.5" width="26" height="14" rx="4" class="dg-box dg-k-proj"/><circle cx="21" cy="6.5" r="2.6" class="dg-star"/>`
+      : k === "chg"
+      ? `<rect x="1" y="3.5" width="26" height="12.5" rx="4" class="dg-box dg-k-proj"/><rect x="11" y="0.5" width="15" height="6" rx="1.5" class="dg-tag"/>`
+      : `<rect x="1" y="1.5" width="26" height="14" rx="4" class="dg-box dg-k-${k}"/>`;
+    return `<svg class="dg-glyph" viewBox="0 0 28 17" width="28" height="17" aria-hidden="true">${body}</svg>`;
+  }
+  // One-line recipe above the drawing: inputs → N × (mixing → FFN) → output.
+  function dgGlance(m, D) {
+    const g = m.glance || {};
+    const moe = !g.moe ? "" : /^dense/i.test(g.moe) ? "dense" : /^\d/.test(g.moe) ? `MoE ${g.moe}` : g.moe;
+    let inner;
+    if (D.block.variants) {
+      // A mixing variant built around a recurrent core (an SSM scan, say) takes the recurrent tint.
+      const kindOf = (v) => dgRole(v) === "core" && dgFlat(v.steps).some((st) => dgSub(st)) ? "rec" : dgRole(v);
+      inner = D.block.variants.map((v) => `<span class="gl-chip gl-${kindOf(v)}"><svg viewBox="-9 -9 18 18" width="16" height="16" aria-hidden="true">${dgIcon(kindOf(v), 0, 0, 8)}</svg><b>${esc(v.title)}</b></span>`).join('<span class="gl-or">or</span>');
+    } else {
+      inner = D.block.branches.map((br) => {
+        const r = dgRole(br);
+        const detail = r === "core" ? g.attn : r === "ffn" ? moe : "";
+        return `<span class="gl-chip gl-${r}"><svg viewBox="-9 -9 18 18" width="16" height="16" aria-hidden="true">${dgIcon(r, 0, 0, 8)}</svg><b>${esc(DG_ROLE[r][0])}</b>${detail ? `<span>${esc(detail)}</span>` : ""}</span>`;
+      }).join('<span class="gl-arr">→</span>');
+    }
+    return `<div class="dg-glance"><span class="gl-each">Each layer</span><span class="gl-rep">${esc(D.block.repeat)}</span>${inner}</div>`;
+  }
+  function diagramFigure(m, opts = {}) {
     const D = window.DIAGRAMS && window.DIAGRAMS[m.id];
     if (!D) return "";
-    const W = 760, BOX_H = 30, BOX_HS = 44, GAP = 20, ROWGAP = 12, R = 11;
-    const aid = `dg-arrow-${m.id}`;
+    // [T, d_model]: the shape of the residual stream, from the model's hidden size.
+    const hid = m.specs && m.specs.hidden && String(m.specs.hidden.v).replace(/,/g, "").match(/\d+/);
+    const dShape = hid ? `[T, ${hid[0]}]` : "";
+    const W = 800, BOX_H = 34, BOX_HS = 46, NORM_H = 22, GAP = 17, ROWGAP = 12, R = 11;
+    const aid = `dg-arrow-${m.id}${opts.stack ? "-s" : ""}`;
     const out = [];
+    const used = new Set();
+    let novelCount = 0, chgCount = 0;
     const A = `marker-end="url(#${aid})"`;
-    const t = (x, y, txt, cls, anchor = "middle", maxW = 0) => {
-      // Estimated advance per character at the drawn size; squeeze text that would overflow its box.
-      const per = cls === "dg-s" ? 6.35 : cls === "dg-l" ? 7.1 : 6.6;
-      const fit = maxW && txt.length * per > maxW ? ` textLength="${maxW.toFixed(1)}" lengthAdjust="spacingAndGlyphs"` : "";
-      return `<text x="${x}" y="${y}" class="${cls}" text-anchor="${anchor}"${fit}>${esc(txt)}</text>`;
-    };
+    const t = svgText;
+    // Box layout: label and subtitle each wrap to two lines inside the text area.
+    function layout(node, w) {
+      const k = dgKind(node);
+      const icon = false;
+      const padL = node.n ? 16 : 10, padR = node.n ? 16 : 10, maxW = w - padL - padR;
+      const narrow = w < 150;
+      const lab = wrapText(node.l, "dg-l", maxW, narrow ? 3 : 2);
+      const sub = node.s ? wrapText(node.s, "dg-s", maxW, narrow ? 4 : 2) : [];
+      return { k, icon, padL, padR, maxW, lab, sub, h: 0 };
+    }
+    // Baselines: label lines 16 apart, the subtitle 17 below, its lines 14 apart.
+    function baselines(L, y) {
+      const out = [];
+      if (!L.sub.length && L.lab.length === 1) return { lab: [y + 21.5], sub: [], h: BOX_H };
+      let b = y + 20;
+      L.lab.forEach((_, i) => out.push(b + i * 16));
+      b = out[out.length - 1] + 17;
+      const sub = L.sub.map((_, i) => b + i * 14);
+      const last = sub.length ? sub[sub.length - 1] : out[out.length - 1];
+      return { lab: out, sub, h: Math.max(BOX_H, last - y + 12) };
+    }
+    const hOf = (n, w) => { const L = layout(n, w); return L.one ? NORM_H : baselines(L, 0).h; };
+    const star = (x, y) => `<path transform="translate(${x},${y}) scale(0.8)" d="M0,-5 l1.3,3.7 3.7,1.3 -3.7,1.3 -1.3,3.7 -1.3,-3.7 -3.7,-1.3 3.7,-1.3 z" class="dg-star"/>`;
 
-    // Draws one box; returns its geometry.
+    // Draws one step; returns its geometry.
     function box(node, x, y, w) {
-      const h = node.s ? BOX_HS : BOX_H;
-      out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" class="dg-box${node.n ? " dg-novel" : ""}${node.c ? " dg-chg" : ""}"><title>${esc(node.l + (node.s ? " — " + node.s : "") + (node.c ? ` (${node.c} vs ${D.base})` : ""))}</title></rect>`);
-      out.push(t(x + w / 2, y + (node.s ? 18 : 19.5), node.l, "dg-l", "middle", w - 12));
-      if (node.s) out.push(t(x + w / 2, y + 34, node.s, "dg-s", "middle", w - 12));
+      const k = dgKind(node);
+      used.add(k);
+      if (dgSub(node)) used.add(dgSub(node));
+      if (node.n) novelCount++;
+      if (node.c) chgCount++;
+      const L = layout(node, w);
+      const B = L.one ? null : baselines(L, y);
+      const h = L.one ? NORM_H : B.h;
+      const chg = node.c ? " dg-chg" : "";
+      const tip = `<title>${esc(node.l + (node.s ? " — " + node.s : "") + ` · ${DG_KINDS[k]}` + (node.n ? " · departs from a standard Llama-style block" : "") + (node.c ? ` · ${node.c} vs ${D.base}` : ""))}</title>`;
+      const sub = dgSub(node);
+      const g = [`<g class="dg-step">${tip}`];
+      const cls = `dg-box dg-k-${k}${sub ? " dg-k-" + sub : ""}${chg}`;
+      g.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" class="${cls}"/>`);
+      const { padL, padR, maxW } = L, cxText = x + padL + maxW / 2;
+      if (L.icon) g.push(dgIcon(sub || k, x + 16, y + Math.min(h / 2, 23), 8));
+      if (node.n) g.push(`<circle cx="${x + w - 8}" cy="${node.c ? y + h - 8 : y + 8}" r="3" class="dg-star"/>`);
+      if (L.one) {
+        // Label and sub-label on one line.
+        g.push(`<text x="${cxText}" y="${y + 15}" text-anchor="middle" class="dg-nl">${esc(node.l)}${node.s ? `<tspan class="dg-s" dx="8">${esc(node.s)}</tspan>` : ""}</text>`);
+      } else {
+        L.lab.forEach((line, i) => g.push(t(cxText, B.lab[i], line, k === "norm" ? "dg-nl" : "dg-l", "middle", maxW)));
+        L.sub.forEach((line, i) => g.push(t(cxText, B.sub[i], line, "dg-s", "middle", maxW)));
+      }
+      g.push(`</g>`);
+      out.push(g.join(""));
       // Tag on the top edge for steps that are new or changed relative to the base model (D.base).
       if (node.c) {
         const tag = node.c.toUpperCase(), tw = tag.length * 6.2 + 10;
@@ -372,115 +546,348 @@
       }
       return { cx: x + w / 2, top: y, bottom: y + h, h };
     }
-    // Orthogonal connector from (x1,y1) down to (x2,y2).
-    function link(x1, y1, x2, y2) {
+    // Orthogonal connector from (x1,y1) down to (x2,y2), with rounded elbows. An edge that carries
+    // a shape pill bends below the pill.
+    function link(x1, y1, x2, y2, pillAbove = false) {
       if (Math.abs(x1 - x2) < 0.5) { out.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2 - 1}" class="dg-edge" ${A}/>`); return; }
-      const ym = y1 + (y2 - y1) / 2;
-      out.push(`<path d="M${x1},${y1} V${ym} H${x2} V${y2 - 1}" class="dg-edge" fill="none" ${A}/>`);
+      const ym = pillAbove ? Math.max(y1 + (y2 - y1) / 2, Math.min(y1 + 26, y2 - 4)) : y1 + (y2 - y1) / 2;
+      const r = Math.min(5, Math.abs(x2 - x1) / 2, (y2 - ym) / 2, (ym - y1) / 2), d = x2 > x1 ? 1 : -1;
+      out.push(`<path d="M${x1},${y1} V${ym - r} Q${x1},${ym} ${x1 + d * r},${ym} H${x2 - d * r} Q${x2},${ym} ${x2},${ym + r} V${y2 - 1}" class="dg-edge" fill="none" ${A}/>`);
     }
-    // Lays out a vertical path of steps centred on cx; `from` is a list of attachment points.
-    function path(steps, cx, w, y, from) {
-      let points = from;
-      for (const st of steps) {
-        const items = st.row || [st];
-        const iw = (w - ROWGAP * (items.length - 1)) / items.length;
-        const h = Math.max(...items.map((it) => (it.s ? BOX_HS : BOX_H)));
-        const top = points.length ? y + GAP : y;
-        const geo = items.map((it, i) => {
-          const g = box(it, cx - w / 2 + i * (iw + ROWGAP), top, iw);
-          return g;
-        });
-        if (points.length) {
-          if (points.length === 1) geo.forEach((g) => link(points[0].x, points[0].y, g.cx, g.top));
-          else if (points.length === geo.length) points.forEach((p, i) => link(p.x, p.y, geo[i].cx, geo[i].top));
-          else points.forEach((p) => link(p.x, p.y, cx, top));
+    // Shape pill on an edge: the tensor that flows along it, e.g. [T, 7168].
+    function pill(x, y, txt, maxW) {
+      const tw = Math.min(measure(txt, "dg-pill"), maxW), pw = tw + 14;
+      out.push(`<rect x="${(x - pw / 2).toFixed(1)}" y="${y - 9}" width="${pw.toFixed(1)}" height="18" rx="9" class="dg-pill-bg"/>`);
+      out.push(t(x, y + 3.8, txt, "dg-pill", "middle", maxW));
+    }
+    const pills = (points, maxW) => points.forEach((p) => { if (p.o) pill(p.x, p.y + 13, p.o, maxW); });
+    // Side branch: an indexer that feeds straight into an attention step is drawn in a column of
+    // its own and joins that step from the right. Following router/pool steps join the chain.
+    const sideHead = (st) => !st.row && (st.side || (dgKind(st) === "route" && /indexer|indexpool/i.test(st.l)));
+    const sideMore = (st) => !st.row && (st.side || dgKind(st) === "route");
+    function sideRun(steps, i) {
+      if (!sideHead(steps[i])) return 0;
+      let j = i + 1;
+      while (j < steps.length && sideMore(steps[j]) && !/router/i.test(steps[j].l)) j++;
+      const next = steps[j];
+      return next && !next.row && dgKind(next) === "core" ? j - i : 0;
+    }
+    // Lays out a vertical path of steps centred on cx; `from` is a list of attachment points
+    // (each may carry `o`, a shape pill for the edge leaving it). `side` = { x, w } enables
+    // side branches.
+    function path(steps, cx, w, y, from, side = null) {
+      let points = from, prevTop = y, joining = null;
+      for (let si = 0; si < steps.length; si++) {
+        const st = steps[si];
+        const run = side ? sideRun(steps, si) : 0;
+        if (run) {
+          // Chain in the side column, level with the main step before it.
+          const sx = side.x + side.w / 2;
+          let sy = Math.max(prevTop, joining ? joining.y + 30 : 0), last = null;
+          for (let k = 0; k < run; k++) {
+            const c = steps[si + k];
+            if (k === 0 && c.from) {
+              sy = Math.max(sy, prevTop + 30);
+              out.push(`<path d="M${sx},${sy - 30} V${sy - 1}" class="dg-edge dg-edge-from" fill="none" ${A}/>`);
+              out.push(t(sx - 8, sy - 17, c.from, "dg-s", "end", sx - side.x + 18));
+            }
+            const top = last ? last.bottom + (steps[si + k - 1].o ? 34 : GAP) : sy;
+            const g = box(c, side.x, top, side.w);
+            if (last) { link(sx, last.bottom, sx, top); if (steps[si + k - 1].o) pill(sx, last.bottom + 13, steps[si + k - 1].o, side.w - 16); }
+            last = g;
+          }
+          joining = { x: sx, y: last.bottom, o: steps[si + run - 1].o };
+          si += run - 1;
+          continue;
         }
-        points = geo.map((g) => ({ x: g.cx, y: g.bottom }));
-        // multiple boxes stacked in a row with uneven heights: attach from the row's bottom line
-        if (geo.length > 1) points = geo.map((g) => ({ x: g.cx, y: top + h }));
+        const items = st.row || [st];
+        const avail = w - ROWGAP * (items.length - 1), share = avail / items.length;
+        // Equal widths when every item fits. Otherwise every box first gets its longest word, then
+        // the rest of the width goes to the boxes still short of one-line width, in proportion.
+        const pad = (it) => (it.n ? 32 : 24) + (share >= 180 ? 20 : 0);
+        const words = (txt, cls) => Math.max(0, ...(txt || "").split(" ").map((wd) => measure(wd, cls)));
+        const nat = items.map((it) => Math.max(measure(it.l, "dg-l"), it.s ? measure(it.s, "dg-s") : 0) + pad(it));
+        let ws = items.map(() => share);
+        if (items.length > 1 && nat.some((v) => v > share)) {
+          const min = items.map((it, i) => Math.min(nat[i], Math.max(words(it.l, "dg-l"), words(it.s, "dg-s")) + pad(it) + 6));
+          const free = avail - min.reduce((a, b) => a + b, 0);
+          const need = nat.map((v, i) => v - min[i]), needSum = need.reduce((a, b) => a + b, 0);
+          ws = free <= 0 || needSum <= 0 ? min.map((v) => v * avail / min.reduce((a, b) => a + b, 0))
+            : free >= needSum ? nat.map((v) => v + (free - needSum) / items.length)
+            : min.map((v, i) => v + free * need[i] / needSum);
+        }
+        const xs = ws.map((_, i) => cx - w / 2 + ws.slice(0, i).reduce((a, b) => a + b, 0) + i * ROWGAP);
+        const h = Math.max(...items.map((it, i) => hOf(it, ws[i])));
+        const hasPill = points.some((p) => p.o);
+        let top = points.length ? y + (hasPill ? 34 : GAP) : y;
+        // A side chain joins this step at its middle, below the chain's last box (and its pill).
+        if (joining) top = Math.max(top, joining.y + (joining.o ? 32 : 14) - h / 2);
+        const geo = items.map((it, i) => box(it, xs[i], top, ws[i]));
+        // A pill naming two or three tensors ("q [..] · kv [..]") between two single boxes becomes
+        // parallel arrows, one pill each.
+        const parts = points.length === 1 && geo.length === 1 && points[0].o && Math.abs(points[0].x - geo[0].cx) < 0.5 ? points[0].o.split(" · ") : [];
+        const pws = parts.map((q) => measure(q, "dg-pill") + 14), step = Math.max(...pws, 0) + 10;
+        if (parts.length > 1 && parts.length <= 3 && step * parts.length <= ws[0] - 20) {
+          parts.forEach((q, i) => {
+            const px = points[0].x + (i - (parts.length - 1) / 2) * step;
+            out.push(`<line x1="${px}" y1="${points[0].y}" x2="${px}" y2="${top - 1}" class="dg-edge" ${A}/>`);
+            pill(px, points[0].y + 13, q, step - 10);
+          });
+        } else if (points.length) {
+          if (points.length === 1) geo.forEach((g) => link(points[0].x, points[0].y, g.cx, g.top, hasPill));
+          else if (points.length === geo.length) points.forEach((p, i) => link(p.x, p.y, geo[i].cx, geo[i].top, hasPill));
+          else points.forEach((p) => link(p.x, p.y, cx, top, hasPill));
+          pills(points, Math.min(w / Math.max(1, points.length), 300) - 16);
+        }
+        if (joining) {
+          const g = geo[geo.length - 1], ty = top + h / 2, xr = xs[geo.length - 1] + ws[geo.length - 1], r = 6;
+          out.push(`<path d="M${joining.x},${joining.y} V${ty - r} Q${joining.x},${ty} ${joining.x - r},${ty} H${xr + 1}" class="dg-edge" fill="none" ${A}/>`);
+          if (joining.o) pill(joining.x, joining.y + 13, joining.o, side.w - 16);
+          joining = null;
+        }
+        // Multiple boxes in a row with uneven heights attach from the row's bottom line.
+        points = geo.map((g, i) => ({ x: g.cx, y: geo.length > 1 ? top + h : g.bottom, o: items[i].o }));
+        prevTop = top;
         y = top + h;
       }
       return { y, points };
     }
-    // A branch: tap off the stream, run the steps, merge back with a bypass on the left.
-    function branch(br, cx, w, y, from, bypassX) {
-      const tapY = y + 12;
-      link(from[0].x, from[0].y, cx, tapY);
-      out.push(`<circle cx="${cx}" cy="${tapY}" r="3" class="dg-dot"/>`);
-      if (br.title) out.push(t(cx + 10, tapY + 4, br.title, "dg-title", "start"));
-      const p = path(br.steps, cx, w, tapY, [{ x: cx, y: tapY }]);
-      const cy = p.y + GAP + R;
-      p.points.forEach((pt) => link(pt.x, pt.y, cx, cy - R));
-      out.push(`<circle cx="${cx}" cy="${cy}" r="${R}" class="dg-merge${br.merge.n ? " dg-novel" : ""}"/>`);
+    // A branch on its own tinted panel: header, tap off the stream, steps, merge back through a
+    // residual bypass on the left. `from` null means the caller drew the line into the tap.
+    function branch(br, cx, w, y, from, bypassX, labelW, panelR, entry = "", side = null) {
+      const role = dgRole(br), panelAt = out.length;
+      const title = br.title === null ? [] : wrapText(br.title || DG_ROLE[role][0], "dg-ph", w / 2 - 18, 3);
+      const headY = y + 16, hasHead = title.length > 0;
+      const tapY = hasHead ? headY + 17 * (title.length - 1) + 22 : y + 12;
+      if (from) link(from[0].x, from[0].y, cx, tapY);
+      // Shapes that always hold: the block's pre-norm and the branch output are [T, d_model].
+      const steps = br.steps.map((st, i) => (i === br.steps.findIndex((s) => !s.row && dgKind(s) === "norm" && /^(rms|layer)norm/i.test(s.l) && !/output|post/i.test(s.l)) && st.o === undefined && dShape ? { ...st, o: dShape } : st));
+      const p = path(steps, cx, w, tapY, [{ x: cx, y: tapY }], side);
+      // The last edge carries the branch output, [T, d]; a row that ends the branch shows its own.
+      const ends = p.points.length === 1 ? [{ ...p.points[0], o: p.points[0].o !== undefined ? p.points[0].o : dShape }] : p.points;
+      const anyO = ends.some((pt) => pt.o);
+      const cy = p.y + (anyO ? 34 : GAP) + R;
+      p.points.forEach((pt) => link(pt.x, pt.y, cx, cy - R, anyO));
+      ends.forEach((pt) => { if (pt.o) pill(pt.x, pt.y + 13, pt.o, Math.min(w / ends.length, 300) - 16); });
+      out.push(`<circle cx="${cx}" cy="${tapY}" r="3.2" class="dg-dot"/>`);
+      out.push(`<circle cx="${cx}" cy="${cy}" r="${R}" class="dg-merge dg-merge-${role}${br.merge.n ? " dg-merge-novel" : ""}${br.merge.c ? " dg-chg" : ""}"><title>${esc(br.merge.l + (br.merge.s ? " — " + br.merge.s : "") + (br.merge.c ? ` · ${br.merge.c} vs ${D.base}` : ""))}</title></circle>`);
+      if (br.merge.n) novelCount++;
+      if (br.merge.c) chgCount++;
       out.push(`<line x1="${cx - 5}" y1="${cy}" x2="${cx + 5}" y2="${cy}" class="dg-plus"/><line x1="${cx}" y1="${cy - 5}" x2="${cx}" y2="${cy + 5}" class="dg-plus"/>`);
-      out.push(`<path d="M${cx},${tapY} H${bypassX} V${cy} H${cx - R - 1}" class="dg-bypass" fill="none" ${A}/>`);
-      out.push(t(cx + R + 8, cy - 1, br.merge.l, "dg-m", "start"));
-      if (br.merge.s) out.push(t(cx + R + 8, cy + 12, br.merge.s, "dg-s", "start"));
-      return { y: cy + R, points: [{ x: cx, y: cy + R }] };
+      out.push(`<path d="M${cx},${tapY} H${bypassX + 6} Q${bypassX},${tapY} ${bypassX},${tapY + 6} V${cy - 6} Q${bypassX},${cy} ${bypassX + 6},${cy} H${cx - R - 1}" class="dg-bypass" fill="none" ${A}/>`);
+      if (w >= 300 && cy - tapY > 90) { const ry = (tapY + cy) / 2; out.push(`<text x="${bypassX - 8}" y="${ry}" text-anchor="middle" transform="rotate(-90 ${bypassX - 8} ${ry})" class="dg-s">residual</text>`); }
+      // Merge label to the right of the ⊕, wrapped to stay inside the panel.
+      const px = bypassX - 12, pr = panelR || cx + w / 2 + 12;
+      const lx = cx + R + 8, lw = pr - 10 - lx;
+      const ml = wrapText(br.merge.l, "dg-m", lw, 2), ms = wrapText(br.merge.s || "", "dg-s", lw, 3);
+      const blockH = ml.length * 14 + ms.length * 13;
+      let by = cy + 4 - blockH / 2 + 9;
+      ml.forEach((line) => { out.push(t(lx, by, line, "dg-m", "start", lw)); by += 14; });
+      by -= 1;
+      ms.forEach((line) => { out.push(t(lx, by, line, "dg-s", "start", lw)); by += 13; });
+      const bottom = Math.max(cy + R + 10, by - 13 + 9);
+      // Header on the left of the stream line, in the branch's role colour. No panel: the residual
+      // rail and the ⊕ mark where the branch starts and ends.
+      const panel = [entry];
+      title.forEach((line, i) => panel.push(t(cx - w / 2, headY + i * 17, line, `dg-ph dg-ph-${role}`, "start", w / 2 - 18)));
+      out.splice(panelAt, 0, ...panel);
+      return { y: cy + R, points: [{ x: cx, y: cy + R }], bottom };
     }
 
-    const cx = W / 2 + 30, w = 460, bypassX = cx - w / 2 - 26;
-    let y = 16;
-    let cur = path(D.inputs, cx, w, y, []);
-    const frameTop = cur.y + GAP - 6;
+    // One column (design A2). With a side branch the column moves left to make room for it.
+    const hasSide = !!D.block.branches && D.block.branches.some((br) => br.steps.some((_, i) => sideRun(br.steps, i)));
+    const cx = hasSide ? 290 : W / 2 + 10, w = hasSide ? 360 : 400, bypassX = cx - w / 2 - 30;
+    const side = hasSide ? { x: cx + w / 2 + 42, w: W - 26 - (cx + w / 2 + 42) } : null;
+    let y = 14;
+    // A row of three or more inputs (token, image and audio encoders, say) gets the full width.
+    const wide = (steps) => steps.some((st) => st.row && st.row.length > 2);
+    let cur = wide(D.inputs) ? path(D.inputs, W / 2, W - 60, y, []) : path(D.inputs, cx, w, y, []);
+    const frameTop = cur.y + GAP + 2;
     const blockStart = out.length;
-    y = frameTop + 30;
-    // entry into the frame
     let pts = cur.points;
+    let outX = cx, contentBottom;
     if (D.block.branches) {
-      // join multiple input boxes into the stream first
-      const joinY = frameTop + 18;
+      const joinY = frameTop + (dShape ? 40 : 26);
       pts.forEach((p) => link(p.x, p.y, cx, joinY));
-      out.push(`<circle cx="${cx}" cy="${joinY}" r="3" class="dg-dot"/>`);
+      out.push(`<circle cx="${cx}" cy="${joinY}" r="3.2" class="dg-dot"/>`);
+      if (dShape) pill(cx, frameTop + 22, `x ${dShape}`, 200);
       let from = [{ x: cx, y: joinY }];
-      y = joinY + 6;
+      y = joinY + 4;
       for (const br of D.block.branches) {
-        const r = branch(br, cx, w, y + 8, from, bypassX);
-        from = r.points; y = r.y;
+        const rows = br.title === null ? 0 : wrapText(br.title || DG_ROLE[dgRole(br)][0], "dg-ph", w / 2 - 18, 3).length;
+        const tapY = rows ? y + 8 + 16 + 17 * (rows - 1) + 22 : y + 8 + 12;
+        const r = branch(br, cx, w, y + 8, null, bypassX, W - 16 - (cx + R + 8), W - 22,
+          `<line x1="${from[0].x}" y1="${from[0].y}" x2="${cx}" y2="${tapY - 4}" class="dg-edge" ${A}/>`, side);
+        from = r.points; y = r.bottom;
       }
-      cur = { y, points: from };
+      cur = { y: from[0].y };
+      contentBottom = y;
     } else {
-      const n = D.block.variants.length, colGap = 22;
-      const colW = (W - 48 - colGap * (n - 1)) / n;
-      const joinY = frameTop + 18;
+      const n = D.block.variants.length, colGap = 14;
+      const colW = (W - 44 - colGap * (n - 1)) / n;
+      const joinY = frameTop + (dShape ? 40 : 26);
       const hub = { x: W / 2, y: joinY };
       pts.forEach((p) => link(p.x, p.y, hub.x, joinY));
-      out.push(`<circle cx="${hub.x}" cy="${joinY}" r="3" class="dg-dot"/>`);
+      out.push(`<circle cx="${hub.x}" cy="${joinY}" r="3.2" class="dg-dot"/>`);
+      if (dShape) pill(hub.x, frameTop + 22, `x ${dShape}`, 200);
       let maxY = 0; const ends = [];
       D.block.variants.forEach((v, i) => {
-        const vx = 24 + i * (colW + colGap) + 14 + (colW - 14) / 2;
-        const vw = colW - 14;
-        const titleY = joinY + 38;
-        out.push(t(24 + i * (colW + colGap) + 14, titleY, v.title, "dg-title", "start"));
-        const r = branch({ ...v, title: null }, vx, vw, titleY + 4, [hub], vx - vw / 2 - 9);
-        ends.push(r.points[0]); maxY = Math.max(maxY, r.y);
+        const x0 = 22 + i * (colW + colGap);
+        const vw = colW - 40, vx = x0 + 28 + vw / 2;
+        // Split above the panels, then drop into each tap behind the panel title.
+        const rows = v.title === null ? 0 : wrapText(v.title || DG_ROLE[dgRole(v)][0], "dg-ph", vw / 2 - 18, 3).length;
+        const tapY = rows ? joinY + 14 + 16 + 17 * (rows - 1) + 22 : joinY + 14 + 12, split = joinY + 7;
+        const r = branch(v, vx, vw, joinY + 14, null, x0 + 12, colW / 2 - 24, x0 + colW, Math.abs(vx - hub.x) < 0.5
+          ? `<line x1="${vx}" y1="${joinY}" x2="${vx}" y2="${tapY - 4}" class="dg-edge" ${A}/>`
+          : `<path d="M${hub.x},${joinY} V${split} H${vx} V${tapY - 4}" class="dg-edge" fill="none" ${A}/>`);
+        ends.push({ ...r.points[0], bottom: r.bottom }); maxY = Math.max(maxY, r.bottom);
       });
-      const outY = maxY + 20;
+      const outY = maxY + 14;
       ends.forEach((e) => { out.push(`<line x1="${e.x}" y1="${e.y}" x2="${e.x}" y2="${outY}" class="dg-edge"/>`); });
       out.push(`<path d="M${ends[0].x},${outY} H${ends[ends.length - 1].x}" class="dg-edge" fill="none"/>`);
-      out.push(`<circle cx="${W / 2}" cy="${outY}" r="3" class="dg-dot"/>`);
-      cur = { y: outY, points: [{ x: W / 2, y: outY }] };
+      out.push(`<circle cx="${W / 2}" cy="${outY}" r="3.2" class="dg-dot"/>`);
+      cur = { y: outY };
+      contentBottom = outY;
+      outX = W / 2;
     }
-    const frameBottom = cur.y + (D.block.note ? 30 : 14);
-    // frame drawn behind the block content
-    const label = `${D.block.title} ${D.block.repeat}`;
+    const stream = D.block.stream ? (/stream/i.test(D.block.stream) ? D.block.stream.charAt(0).toUpperCase() + D.block.stream.slice(1) : `Residual stream: ${D.block.stream}`) : "";
+    // Footnotes sit on the wider side of the line that leaves the frame.
+    const footLeft = outX > W / 2, footX = footLeft ? 26 : outX + 18, footW = footLeft ? outX - 46 : W - 26 - footX;
+    const footLines = [[stream, "dg-stream"], [D.block.note || "", "dg-s"]].filter(([l]) => l)
+      .flatMap(([l, c]) => wrapText(l, c, footW, 3).map((ln) => [ln, c]));
+    const frameBottom = contentBottom + 16 + footLines.length * 15;
+    // Layer frame behind everything: title on the left, repeat count as a dark pill on the right.
+    const rep = D.block.repeat, pw = rep.length * 8.4 + 22;
     out.splice(blockStart, 0,
-      `<rect x="10" y="${frameTop}" width="${W - 20}" height="${frameBottom - frameTop}" rx="8" class="dg-frame"/>`,
-      t(W - 22, frameTop + 18, label, "dg-repeat", "end"),
-      t(22, frameTop + 18, D.block.stream, "dg-stream", "start"));
-    let yb = frameBottom;
-    if (D.block.note) { out.splice(blockStart + 3, 0, t(22, frameBottom - 10, D.block.note, "dg-s", "start", cx - 40)); }
-    const o = path(D.outputs, cx, w, yb + 6, [{ x: cur.points[0].x, y: frameBottom }]);
-    const H = o.y + 16;
-    const novelCount = JSON.stringify(D).split('"n":true').length - 1;
-    const chgCount = JSON.stringify(D).split('"c":"').length - 1;
-    const chgKey = chgCount && D.base ? ` <span class="dg-key"><span class="dg-swatch dg-swatch-chg"></span>Tagged (${chgCount}): new or changed from ${esc(D.base)}.</span>` : "";
+      `<rect x="10" y="${frameTop}" width="${W - 20}" height="${frameBottom - frameTop}" rx="14" class="dg-frame"/>`,
+      t(26, frameTop + 22, D.block.title, "dg-ftitle", "start"),
+      `<rect x="${W - 24 - pw}" y="${frameTop + 8}" width="${pw}" height="22" rx="11" class="dg-rep"/>`,
+      t(W - 24 - pw / 2, frameTop + 23.5, rep, "dg-rep-t"));
+    footLines.forEach(([line, c], i) => out.push(t(footX, frameBottom - 12 - (footLines.length - 1 - i) * 15, line, c, "start", footW)));
+    out.push(`<line x1="${outX}" y1="${cur.y}" x2="${outX}" y2="${frameBottom}" class="dg-edge"/>`);
+    if (dShape) pill(outX, frameBottom, `${dShape} to the next layer`, 260);
+    const o = wide(D.outputs) ? path(D.outputs, W / 2, W - 60, frameBottom + 4, [{ x: outX, y: frameBottom }]) : path(D.outputs, cx, w, frameBottom + 4, [{ x: outX, y: frameBottom }]);
+    const H = o.y + 18;
+    const legend = Object.keys(DG_KINDS).filter((k) => used.has(k)).map((k) => `<span class="lg">${dgGlyph(k)}${esc(DG_KINDS[k])}</span>`).join("") +
+      (novelCount ? `<span class="lg">${dgGlyph("novel")}Departs from a standard Llama-style block (${novelCount})</span>` : "") +
+      (chgCount && D.base ? `<span class="lg">${dgGlyph("chg")}New or changed from ${esc(D.base)} (${chgCount})</span>` : "");
     return `<figure class="dg">
+      ${dgGlance(m, D)}
       <div class="dg-scroll"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(D.caption)}" class="dg-svg">
-        <defs><marker id="${aid}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dg-head"/></marker></defs>
+        <defs><marker id="${aid}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0.5 L10,5 L0,9.5 L2.5,5 z" class="dg-head"/></marker></defs>
         ${out.join("\n")}
       </svg></div>
-      <figcaption>${esc(D.caption)} <span class="dg-key"><span class="dg-swatch"></span>Highlighted (${novelCount}): departs from a standard Llama-style block.</span>${chgKey} Built from the published model code${src(D.s)}</figcaption>
+      <div class="legend-row tight dg-legend">${legend}</div>
+      <figcaption>${esc(D.caption)} Built from the published model code${src(D.s)}</figcaption>
+    </figure>`;
+  }
+
+  /* ---------- Gated Residual in detail (inline SVG) ---------- */
+  // One GR wrapped around one block, from a window.DETAILS entry of kind "gr":
+  // { title, s, caption, n, d, r, layers, block, blockSub, head }. d and r may be null when unpublished.
+  function grFigure(m, G) {
+    const W = 800, E = [], B = [], P = [], used = new Set();
+    const aid = `gr-arrow-${m.id}`, A = `marker-end="url(#${aid})"`;
+    const t = svgText;
+    const n = G.n || 4, d = G.d ? String(G.d) : "d", nd = G.d ? String(n * G.d) : `${n}d`, r = G.r ? String(G.r) : "r";
+    // Shapes such as [T, 2048] never break across lines.
+    const keep = (txt) => txt.replace(/\[[^\]]*\]/g, (x) => x.replace(/ /g, "\u00a0"));
+    const box = (x, y, w, h, k, l, s, lines = 2) => {
+      used.add(k);
+      B.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" class="dg-box dg-k-${k}"/>`);
+      const subs = s ? wrapText(keep(s), "dg-s", w - 20, lines) : [];
+      const b = y + h / 2 - (16 + subs.length * 14) / 2 + 12;
+      B.push(t(x + w / 2, b, l, k === "norm" ? "dg-nl" : "dg-l", "middle", w - 20));
+      subs.forEach((ln, i) => B.push(t(x + w / 2, b + 16 + i * 14, ln, "dg-s", "middle", w - 20)));
+      return { x, y, w, h, cx: x + w / 2, cy: y + h / 2, bottom: y + h, right: x + w };
+    };
+    const pill = (x, y, txt) => {
+      const pw = measure(txt, "dg-pill") + 14;
+      P.push(`<rect x="${(x - pw / 2).toFixed(1)}" y="${y - 9}" width="${pw.toFixed(1)}" height="18" rx="9" class="dg-pill-bg"/>`);
+      P.push(t(x, y + 3.8, txt, "dg-pill", "middle"));
+    };
+    const line = (x1, y1, x2, y2, arrow = true) => E.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2 - (arrow && x1 === x2 ? 1 : 0)}" class="dg-edge" ${arrow ? A : ""}/>`);
+    const elbow = (x1, y1, y2, x2) => E.push(`<path d="M${x1},${y1} V${y2 - 5} Q${x1},${y2} ${x1 + (x2 > x1 ? 5 : -5)},${y2} H${x2 + (x2 > x1 ? -1 : 1)}" class="dg-edge" fill="none" ${A}/>`);
+
+    // Residual branches: one rail each, carried past the block without normalisation.
+    const rails = [36, 52, 68, 84], railTop = 44, busY = 708, railEnd = 760;
+    P.push(t(60, 18, "Residual R", "dg-ftitle", "middle"));
+    P.push(t(60, 34, `${n} × [T, ${d}]`, "dg-pill", "middle"));
+    rails.forEach((x) => E.push(`<line x1="${x}" y1="${railTop}" x2="${x}" y2="${railEnd}" class="dg-bypass" ${A}/>`));
+    P.push(`<text x="112" y="400" class="dg-s" text-anchor="middle" transform="rotate(-90 112 400)">branches carried past the block un-normalised</text>`);
+
+    // Read: group RMSNorm over all branches, then three paths.
+    const norm = box(130, 50, 650, 46, "norm", "Group RMSNorm", `all ${n} branches in, [T, ${nd}]; each ${d}-wide branch normalised on its own with its own gain γᵢ`);
+    rails.forEach((x) => E.push(`<circle cx="${x}" cy="73" r="2.6" class="dg-dot"/>`));
+    line(rails[0], 73, norm.x, 73);
+    const colM = { x: 150, w: 200 }, colG = { x: 415, w: 170 }, colW = { x: 610, w: 160 };
+    const cx = (c) => c.x + c.w / 2;
+    P.push(t(cx(colM), 122, "Read: values", "dg-ftitle", "middle"));
+    P.push(t(cx(colG), 122, `Read: gate, rank ${r}`, "dg-ftitle", "middle"));
+    P.push(t(cx(colW), 122, "Write: one scalar per branch", "dg-ftitle", "middle", colW.w + 20));
+
+    // Gate path (Eq. 31 of the Qwen report).
+    const g1 = box(colG.x, 158, colG.w, 46, "proj", "Down-projection", `Wd: ${nd} → ${r}`);
+    const g2 = box(colG.x, 224, colG.w, 34, "op", `÷ ${n}, then SiLU`);
+    const g3 = box(colG.x, 278, colG.w, 46, "proj", "Up-projection", `Wu: ${r} → ${nd}`);
+    const g4 = box(colG.x, 344, colG.w, 34, "op", "Sigmoid σ");
+    line(cx(colG), norm.bottom, cx(colG), g1.y); pill(cx(colG), 140, `[T, ${nd}]`);
+    line(cx(colG), g1.bottom, cx(colG), g2.y);
+    line(cx(colG), g2.bottom, cx(colG), g3.y);
+    line(cx(colG), g3.bottom, cx(colG), g4.y);
+
+    // Write path (Eq. 33).
+    const w1 = box(colW.x, 158, colW.w, 46, "proj", "Write projection", `Ww: ${nd} → ${n}`);
+    const w2 = box(colW.x, 224, colW.w, 46, "op", `÷ ${n}, then 2σ`, "each sᵢ between 0 and 2");
+    line(cx(colW), norm.bottom, cx(colW), w1.y); pill(cx(colW), 140, `[T, ${nd}]`);
+    line(cx(colW), w1.bottom, cx(colW), w2.y);
+
+    // Value path (Eq. 32), the block, and the scaled write-back (Eq. 34).
+    const m1 = box(colM.x, 424, colM.w, 34, "op", "Gate: G ⊙ normed R");
+    const m2 = box(colM.x, 478, colM.w, 34, "op", `Mean over ${n} branches`);
+    const blk = box(colM.x, 548, colM.w, 46, G.blockKind || "core", G.block || "The block", G.blockSub || "");
+    const m4 = box(colM.x, 630, colM.w, 46, "op", "Scale per branch", "sᵢ · y, one copy per branch");
+    line(cx(colM), norm.bottom, cx(colM), m1.y); pill(cx(colM), 140, `R̂ [T, ${n}, ${d}]`);
+    elbow(cx(colG), g4.bottom, m1.cy, m1.right); pill(cx(colG), 404, `G [T, ${n}, ${d}]`);
+    line(cx(colM), m1.bottom, cx(colM), m2.y);
+    line(cx(colM), m2.bottom, cx(colM), blk.y); pill(cx(colM), 530, `x [T, ${d}]`);
+    line(cx(colM), blk.bottom, cx(colM), m4.y); pill(cx(colM), 612, `y [T, ${d}]`);
+    elbow(cx(colW), w2.bottom, m4.cy, m4.right); pill(cx(colW), 292, `s [T, ${n}]`);
+    E.push(`<path d="M${cx(colM)},${m4.bottom} V${busY} H${rails[0]}" class="dg-edge" fill="none"/>`);
+    pill(cx(colM), 692, `[T, ${n}, ${d}]`);
+    rails.forEach((x) => {
+      P.push(`<circle cx="${x}" cy="${busY}" r="6.5" class="dg-merge"/>`);
+      P.push(`<line x1="${x - 3.5}" y1="${busY}" x2="${x + 3.5}" y2="${busY}" class="dg-plus"/><line x1="${x}" y1="${busY - 3.5}" x2="${x}" y2="${busY + 3.5}" class="dg-plus"/>`);
+    });
+    P.push(t(104, busY + 22, "Rᵢ′ = Rᵢ + sᵢ · y, added to the un-normalised branches", "dg-s", "start"));
+    P.push(t(104, busY + 37, "No branch-mixing matrix: a branch only ever receives sᵢ · y", "dg-s", "start"));
+    P.push(t(60, railEnd + 16, "R′ to the next GR", "dg-s", "middle"));
+
+    // Across the network: where the GRs sit.
+    const sy = 800;
+    B.push(`<rect x="10" y="${sy}" width="${W - 20}" height="116" rx="14" class="dg-frame"/>`);
+    B.push(t(26, sy + 22, "Across the network", "dg-ftitle", "start"));
+    const steps = [
+      ["proj", "Token embedding", `[T, ${d}]`],
+      ["op", `Repeat × ${n}`, `${n} equal branches, [T, ${nd}]`],
+      ["op", `${G.layers ? G.layers + " layers" : "Every layer"} × 2 GR`, "one around the token mixer, one around the MoE"],
+      ["op", "Final GR read", `read only, no write; replaces the final norm: [T, ${d}]`],
+      ["proj", "LM head", G.head || ""],
+    ];
+    const bw = 136, bg = (W - 40 - bw * steps.length) / (steps.length - 1);
+    steps.forEach(([k, l, s], i) => {
+      const x = 20 + i * (bw + bg), b = box(x, sy + 36, bw, 66, k, l, s, 3);
+      if (i) line(x - bg, b.cy, x, b.cy);
+    });
+    const H = sy + 116 + 6;
+    const legend = Object.keys(DG_KINDS).filter((k) => used.has(k)).map((k) => `<span class="lg">${dgGlyph(k)}${esc(DG_KINDS[k])}</span>`).join("");
+    return `<figure class="dg">
+      <div class="dg-scroll"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(G.caption)}" class="dg-svg">
+        <defs><marker id="${aid}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0.5 L10,5 L0,9.5 L2.5,5 z" class="dg-head"/></marker></defs>
+        ${E.join("\n")}${B.join("\n")}${P.join("\n")}
+      </svg></div>
+      <div class="legend-row tight dg-legend">${legend}</div>
+      <figcaption>${esc(G.caption)}${src(G.s)}</figcaption>
     </figure>`;
   }
 
@@ -717,13 +1124,13 @@
   }
 
   /* A model's own base-model table (m.baseBench): its lab's comparison, with
-     the lab's baselines as extra columns. rows: { cat?, k, set, v: [...], fromOwn: [col idx] }. */
+     the lab's baselines as extra columns. rows: { cat?, k, set, v: [...], fromOwn: [col idx], nobest? }. */
   function modelBaseTable(B) {
     let group = null, html = "";
     for (const r of B.rows) {
       if (r.cat && r.cat !== group) { group = r.cat; html += `<tr class="group"><th colspan="${B.cols.length + 2}" scope="colgroup">${esc(group)}</th></tr>`; }
       const nums = r.v.filter((v) => typeof v === "number");
-      const best = nums.length > 1 ? (B.lower ? Math.min : Math.max)(...nums) : null;
+      const best = !r.nobest && nums.length > 1 ? (B.lower ? Math.min : Math.max)(...nums) : null;
       html += `<tr><th scope="row">${esc(r.k)}</th><td class="bset">${esc(r.set || "")}</td>${r.v.map((v, i) => typeof v !== "number" ? `<td><span class="nc">—</span></td>`
         : `<td><div class="score${v === best ? " best" : ""}"><span class="sv">${B.digits != null ? v.toFixed(B.digits) : v}${(r.fromOwn || []).includes(i) ? "†" : ""}</span>${B.bars === false ? "" : `<span class="sbar"><span style="width:${Math.min(100, Math.max(v, 0.5)).toFixed(2)}%"></span></span>`}</div></td>`).join("")}</tr>`;
     }
@@ -782,8 +1189,7 @@
           <div class="hero-side">${heroFacts(m)}</div>
         </div>${keyRefs(m)}`),
       sec("sec-architecture", "Architecture", noLayers ? "The layer count and widths are not published, so this section shows the published design and the spec sheet only." : `Each column of the strip is one layer${m.layers.some((l) => l.mixer === "attn") ? "" : " from config.json"}: token mixer on top, FFN below. Hover a cell for its index.`,
-        `${refsLine(m, "arch")}${m.family ? `<h3 class="mini first">${esc(m.family.title || "Sizes")}</h3><div class="panel pad">${sizeTable(m.family)}</div>` : ""}${window.STACKS && window.STACKS[m.id] ? `<h3 class="mini${m.family ? "" : " first"}">Layer stack</h3><div class="panel pad">${stackFigure(m)}</div><h3 class="mini">One layer</h3>` : window.DIAGRAMS[m.id] ? `<h3 class="mini${m.family ? "" : " first"}">Block diagram</h3>` : ""}${window.DIAGRAMS[m.id] ? `<div class="panel pad">${diagramFigure(m)}</div>` : ""}
-         <h3 class="mini${window.DIAGRAMS[m.id] ? "" : " first"}">Layer layout</h3><div class="panel pad">${noLayers ? "" : layerLegend([m])}${strip(m, maxDepth)}<p class="strip-note">${esc(m.layersNote)}</p></div>
+        `${refsLine(m, "arch")}${m.family ? `<h3 class="mini first">${esc(m.family.title || "Sizes")}</h3><div class="panel pad">${sizeTable(m.family)}</div>` : ""}<h3 class="mini${m.family ? "" : " first"}">Layer layout</h3><div class="panel pad">${noLayers ? "" : layerLegend([m])}${strip(m, maxDepth)}<p class="strip-note">${esc(m.layersNote)}</p></div>${window.STACKS && window.STACKS[m.id] ? `<h3 class="mini">Layer stack</h3><div class="panel pad">${stackFigure(m)}</div><h3 class="mini">One layer</h3>` : window.DIAGRAMS[m.id] ? `<h3 class="mini">Block diagram</h3>` : ""}${window.DIAGRAMS[m.id] ? `<div class="panel pad">${diagramFigure(m)}</div>` : ""}${((window.DETAILS && window.DETAILS[m.id]) || []).filter((G) => G.kind === "gr").map((G) => `<h3 class="mini">${esc(G.title)}</h3><div class="panel pad">${grFigure(m, G)}</div>`).join("")}
          <div class="arch-grid">
            <div class="arch-main"><h3 class="mini">Spec sheet</h3>${specTable([m])}</div>
            <div class="arch-side">${kvCard(m)}${paramBlock(m)}
@@ -812,7 +1218,7 @@
           .map((m) => `<div class="stack-row"><div class="stack-label"><div class="name">${esc(m.name)}</div><div class="meta">${esc(layerSummary(m))}</div></div><div class="strip-wrap">${strip(m, maxDepth)}<p class="strip-note">${esc(m.layersNote)}</p></div></div>`)
           .join("")}</div>
          <h3 class="mini">Block diagrams</h3>
-         <div class="cols" style="--n:2">${ms.map((m) => `<article class="panel col"><h3>${esc(m.name)}</h3>${stackFigure(m)}${diagramFigure(m) || `<p class="chart-note">No block diagram: the model code is not published yet.</p>`}</article>`).join("")}</div>
+         <div class="cols" style="--n:2">${ms.map((m) => `<article class="panel col"><h3>${esc(m.name)}</h3>${stackFigure(m)}${diagramFigure(m, { stack: true }) || `<p class="chart-note">No block diagram: the model code is not published yet.</p>`}</article>`).join("")}</div>
          <h3 class="mini">Spec sheet</h3>${specTable(ms)}
          <h3 class="mini">Memory per sequence (BF16, derived)</h3><div class="panel pad kv-chart" id="kv-chart">${kvBars(ms)}</div>
          <h3 class="mini">What is distinctive</h3>

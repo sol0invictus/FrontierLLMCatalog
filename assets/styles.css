@@ -18,16 +18,27 @@
   --heat-hi-ink: #ffffff;
   /* Diagram: steps changed from a base model. */
   --delta: #c2410c;
+  /* Diagram step kinds: hue per operation type (derived from the layer-kind palette). */
+  --dg-core: #2a6fc9; --dg-core-bg: #e9f1fc; --dg-core-panel: #f3f7fd; --dg-core-line: #c9dbf3; --dg-core-ink: #1d4f91;
+  --dg-ffn: #17956a; --dg-ffn-bg: #e4f5ee; --dg-ffn-bg2: #d3eee2; --dg-ffn-bg3: #c4e7d7; --dg-ffn-panel: #f2faf6; --dg-ffn-line: #c4e6d6; --dg-ffn-ink: #106a4b;
+  --dg-rec: #1590b3; --dg-rec-bg: #e3f3f8;
+  --dg-route: #c58a06; --dg-route-bg: #fdf4de;
+  --dg-op: #7f56c9; --dg-op-bg: #f2ecfb; --dg-op-panel: #f7f3fd; --dg-op-line: #ddd0f2; --dg-op-ink: #5a3a99;
+  --dg-proj-line: #8d96a3;
+  --dg-norm: #eef0f3; --dg-norm-line: #c8ced6;
+  --dg-novel: #d0306f; --dg-novel-bg: #fde8f0;
 
   /* Layer-type identity colors: categorical, validated light. */
-  --k-global: #2a78d6;
-  --k-mamba: #eb6834;
-  --k-moe: #1baf7a;
-  --k-swa: #eda100;
-  --k-dense: #e87ba4;
-  --k-linear: #8a5cd6;
-  --k-sparse: #0e9cb0;
-  --k-conv: #8d6e63;
+  /* Layer kinds share the diagram's language: attention in blues (darker = more context),
+     recurrent mixers in cyans, convolution in slate, FFNs in greens. Amber stays for routers. */
+  --k-global: #2a6fc9;
+  --k-swa: #93bdec;
+  --k-sparse: #6a5fd3;
+  --k-linear: #1ba8cc;
+  --k-mamba: #0d5a78;
+  --k-conv: #7d8897;
+  --k-moe: #17956a;
+  --k-dense: #9ad6b8;
   --k-empty: #ececec;
 
   /* Disclosure states (with labels, never color alone). */
@@ -47,6 +58,8 @@
   --font-display: ui-serif, Georgia, "Times New Roman", serif;
   --font-body: ui-serif, Georgia, "Times New Roman", serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* Block diagrams (design A2) set their labels in a plain sans. */
+  --font-dg: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 
   /* The site sets html to 17px; headings follow its 1.1 / 1.35 / 1.8rem scale. */
   --step--1: 0.8125rem;
@@ -490,32 +503,87 @@ footer .legend-row { margin: 0 0 0.75rem; }
 
 /* ===== Block diagrams ===== */
 h3.mini.first { margin-top: 0; }
-figure.dg { margin: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+figure.dg { margin: 0; display: flex; flex-direction: column; gap: 0.9rem; }
 .dg-scroll { overflow-x: auto; }
-.dg-svg { display: block; width: 100%; max-width: 820px; height: auto; margin: 0 auto; color: var(--ink-3); min-width: 520px; }
-.dg-box { fill: var(--surface); stroke: var(--ink-3); stroke-width: 1; }
-.dg-box.dg-novel, .dg-merge.dg-novel { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
-.dg-merge { fill: var(--surface); stroke: var(--ink-2); stroke-width: 1.2; }
-.dg-plus { stroke: var(--ink); stroke-width: 1.4; }
-.dg-edge { stroke: var(--ink-3); stroke-width: 1.2; }
-.dg-bypass { stroke: var(--ink-3); stroke-width: 1.2; stroke-dasharray: 4 3; }
-.dg-head { fill: var(--ink-3); }
-.dg-dot { fill: var(--ink-3); }
-.dg-frame { fill: var(--surface-2); stroke: var(--rule); stroke-dasharray: 5 4; }
-.dg-l { font-family: var(--font-body); font-size: 12.5px; font-weight: 600; fill: var(--ink); }
-.dg-s { font-family: var(--font-mono); font-size: 10.5px; fill: var(--ink-2); }
-.dg-m { font-family: var(--font-mono); font-size: 11.5px; font-weight: 500; fill: var(--ink); }
-.dg-title { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.05em; text-transform: uppercase; fill: var(--ink-3); }
-.dg-repeat { font-family: var(--font-display); font-size: 15px; font-weight: 700; fill: var(--ink); }
-.dg-stream { font-family: var(--font-mono); font-size: 10.5px; fill: var(--ink-3); }
+.dg-svg { display: block; width: 100%; max-width: 840px; height: auto; margin: 0 auto; color: var(--ink-3); min-width: 520px; }
+
+/* At-a-glance recipe strip */
+.dg-glance { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem 0.5rem; font-size: var(--step--1); padding: 0.5rem 0.6rem; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--rule); width: fit-content; max-width: 100%; }
+.gl-each { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+.gl-arr, .gl-or { color: var(--ink-3); font-family: var(--font-mono); font-size: 0.8rem; }
+.gl-rep { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 700; color: var(--surface); background: var(--ink); border-radius: 999px; padding: 0.22rem 0.6rem; }
+.gl-chip { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.28rem 0.6rem 0.28rem 0.35rem; border-radius: 8px; border: 1px solid; line-height: 1.3; min-width: 0; }
+.gl-chip svg { flex: none; }
+.gl-chip b { font-weight: 700; white-space: nowrap; }
+@media (max-width: 640px) { .gl-chip { flex: 1 1 100%; } .dg-glance .gl-arr { display: none; } }
+.gl-chip span { font-family: var(--font-mono); font-size: 0.74rem; color: var(--ink-2); overflow-wrap: anywhere; }
+.gl-core { background: var(--dg-core-bg); border-color: var(--dg-core-line); }
+.gl-core b { color: var(--dg-core-ink); }
+.gl-rec { background: var(--dg-rec-bg); border-color: color-mix(in srgb, var(--dg-rec) 35%, #ffffff); }
+.gl-rec b { color: #0b5672; }
+.gl-ffn { background: var(--dg-ffn-bg); border-color: var(--dg-ffn-line); }
+.gl-ffn b { color: var(--dg-ffn-ink); }
+.gl-op { background: var(--dg-op-bg); border-color: var(--dg-op-line); }
+.gl-op b { color: var(--dg-op-ink); }
+
+/* Steps: one colour and icon per kind of operation, the same on every model */
+.dg-box { stroke-width: 1.1; }
+.dg-k-proj { fill: #ffffff; stroke: var(--dg-proj-line); }
+.dg-k-core { fill: var(--dg-core-bg); stroke: var(--dg-core); }
+.dg-k-ffn { fill: var(--dg-ffn-bg); stroke: var(--dg-ffn); }
+.dg-k-ffn.dg-back { fill: var(--dg-ffn-bg2); }
+.dg-k-ffn.dg-back2 { fill: var(--dg-ffn-bg3); }
+.dg-k-rec { fill: var(--dg-rec-bg); stroke: var(--dg-rec); }
+.dg-k-route { fill: var(--dg-route-bg); stroke: var(--dg-route); }
+.dg-k-op { fill: var(--dg-op-bg); stroke: var(--dg-op); }
+.dg-k-norm { fill: var(--dg-norm); stroke: var(--dg-norm-line); }
+.dg-ic-core { fill: var(--dg-core); } .dg-ic-ffn { fill: var(--dg-ffn); } .dg-ic-route { fill: var(--dg-route); }
+.dg-ic-rec { fill: var(--dg-rec); } .dg-ic-op { fill: var(--dg-op); } .dg-ic-proj { fill: var(--dg-proj-line); } .dg-ic-norm { fill: var(--dg-norm-line); }
+.dg-ic-p { fill: none; stroke: #ffffff; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.dg-star { fill: var(--dg-novel); }
+.dg-l, .dg-nl { font-family: var(--font-dg); font-size: 13.5px; font-weight: 600; fill: var(--ink); }
+.dg-s { font-family: var(--font-dg); font-size: 11.5px; fill: var(--ink-3); }
+.dg-m { font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; fill: var(--ink); }
+
+/* Wiring */
+.dg-edge { stroke: #7a8494; stroke-width: 1.2; }
+.dg-thru { stroke-dasharray: none; }
+.dg-bypass { stroke: #8d96a3; stroke-width: 1.4; }
+/* Shape pills on edges (design A2): the tensor that flows along an arrow. */
+.dg-pill-bg { fill: #ffffff; stroke: #cfd5dc; stroke-width: 1; }
+.dg-pill { font-family: var(--font-mono); font-size: 11px; fill: var(--ink-2); }
+.dg-edge-from { stroke: var(--dg-route); stroke-dasharray: 4 3; }
+.dg-head { fill: #7a8494; }
+.dg-dot { fill: #7a8494; }
+.dg-merge { fill: #ffffff; stroke: var(--ink-2); stroke-width: 1.2; }
+.dg-merge-novel { fill: var(--dg-novel-bg); }
+.dg-plus { stroke: var(--ink); stroke-width: 1.5; }
+
+/* Layer frame and branch panels */
+.dg-frame { fill: #ffffff; stroke: #e3e7ec; stroke-width: 1; }
+.dg-ftitle { font-family: var(--font-dg); font-size: 14px; font-weight: 600; fill: var(--ink-2); }
+.dg-stream { font-family: var(--font-dg); font-size: 11.5px; fill: var(--ink-3); }
+.dg-rep { fill: var(--ink); }
+.dg-rep-t { font-family: var(--font-mono); font-size: 12px; font-weight: 700; fill: #ffffff; }
+.dg-panel { stroke-width: 1; }
+.dg-panel-core { fill: var(--dg-core-panel); stroke: var(--dg-core-line); }
+.dg-panel-ffn { fill: var(--dg-ffn-panel); stroke: var(--dg-ffn-line); }
+.dg-panel-op { fill: var(--dg-op-panel); stroke: var(--dg-op-line); }
+.dg-ph { font-family: var(--font-dg); font-size: 14px; font-weight: 600; paint-order: stroke; stroke-width: 6px; stroke-linejoin: round; }
+.dg-psub { font-family: var(--font-body); font-size: 11px; font-style: italic; fill: var(--ink-3); paint-order: stroke; stroke-width: 6px; stroke-linejoin: round; }
+.dg-ph-core { fill: var(--dg-core-ink); stroke: #ffffff; } .dg-psub-core { stroke: var(--dg-core-panel); }
+.dg-ph-ffn { fill: var(--dg-ffn-ink); stroke: #ffffff; } .dg-psub-ffn { stroke: var(--dg-ffn-panel); }
+.dg-ph-op { fill: var(--dg-op-ink); stroke: #ffffff; } .dg-psub-op { stroke: var(--dg-op-panel); }
+
 .dg figcaption { font-size: var(--step--1); color: var(--ink-2); max-width: 80ch; }
-.dg-key { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--ink-3); margin-left: 0.25rem; }
-.dg-swatch { width: 0.85rem; height: 0.6rem; border-radius: 2px; background: var(--accent-soft); border: 1.5px solid var(--accent); display: inline-block; }
+.dg-legend { gap: 0.45rem 1.1rem; margin: 0; font-size: var(--step--1); color: var(--ink-2); }
+.dg-legend .lg { display: inline-flex; align-items: center; gap: 0.4rem; }
+.dg-glyph { flex: none; overflow: visible; }
 /* Steps that are new or changed relative to the model's base (DIAGRAMS[id].base). */
-.dg-box.dg-chg { stroke: var(--delta); stroke-width: 2.25; }
-.dg-tag { fill: var(--delta); }
-.dg-tag-t { font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: 0.06em; fill: var(--surface); }
-.dg-swatch.dg-swatch-chg { background: var(--surface); border: 2px solid var(--delta); }
+/* Marked by the tag on the top edge; the box keeps its kind colour (design A2). */
+.dg-merge.dg-chg { stroke: var(--delta); }
+.dg-tag { fill: #ffffff; stroke: var(--delta); stroke-width: 1; }
+.dg-tag-t { font-family: var(--font-mono); font-size: 9px; font-weight: 600; letter-spacing: 0.06em; fill: var(--delta); }
 .pick-meta { font-size: var(--step--1); color: var(--ink-3); }
 .compare-pick select { max-width: min(26rem, 100%); }
 #one-pick label { font-weight: 500; }
@@ -523,33 +591,36 @@ figure.dg { margin: 0; display: flex; flex-direction: column; gap: 0.75rem; }
 
 /* ===== Layer-stack diagrams ===== */
 .st-svg { max-width: 900px; min-width: 640px; }
-.st-row { stroke-width: 1; }
-.st-swa { fill: color-mix(in srgb, var(--k-swa) 22%, var(--surface)); stroke: var(--k-swa); }
-.st-full { fill: color-mix(in srgb, var(--k-global) 30%, var(--surface)); stroke: var(--k-global); stroke-width: 1.6; }
-.st-reindex { fill: color-mix(in srgb, var(--k-mamba) 24%, var(--surface)); stroke: var(--k-mamba); stroke-width: 1.3; }
-.st-reuse { fill: var(--surface); stroke: var(--rule); }
-.st-nope { fill: color-mix(in srgb, var(--k-linear) 22%, var(--surface)); stroke: var(--k-linear); stroke-width: 1.3; }
-.st-engram { fill: color-mix(in srgb, var(--k-dense) 26%, var(--surface)); stroke: var(--k-dense); }
-.st-l { font-family: var(--font-body); font-size: 11.5px; font-weight: 600; fill: var(--ink); }
-.st-d { font-family: var(--font-mono); font-size: 10.5px; fill: var(--ink-2); }
-.st-title { font-family: var(--font-display); font-size: 14px; font-weight: 700; fill: var(--ink); }
-.st-note { font-family: var(--font-body); font-size: 11px; fill: var(--ink-3); }
-.st-tag { font-family: var(--font-mono); font-size: 10px; font-weight: 500; fill: var(--k-global); }
-.st-tag2 { font-family: var(--font-mono); font-size: 9.5px; font-weight: 500; fill: var(--ink); }
+/* Layer stack: one row per layer, coloured like the layer strip (SWA pale sky, full attention
+   blue, reindexing amber like the diagram's indexers, reuse plain, Engram violet). */
+.st-row { stroke-width: 1.1; }
+.st-swa { fill: color-mix(in srgb, var(--k-swa) 30%, #ffffff); stroke: var(--k-swa); }
+.st-full { fill: color-mix(in srgb, var(--k-global) 24%, #ffffff); stroke: var(--k-global); stroke-width: 1.6; }
+.st-reindex { fill: var(--dg-route-bg); stroke: var(--dg-route); stroke-width: 1.3; }
+.st-reuse { fill: #ffffff; stroke: #cfd5dd; }
+.st-nope { fill: color-mix(in srgb, var(--k-sparse) 16%, #ffffff); stroke: var(--k-sparse); stroke-width: 1.3; }
+.st-engram { fill: var(--dg-op-bg); stroke: var(--dg-op); }
+.st-l { font-family: var(--font-mono); font-size: 10px; font-weight: 500; fill: var(--ink-3); }
+.st-d { font-family: var(--font-body); font-size: 11.5px; fill: var(--ink); }
+.st-title { font-family: var(--font-body); font-size: 14px; font-weight: 600; fill: var(--ink); }
+.st-note { font-family: var(--font-body); font-size: 11px; font-style: italic; fill: var(--ink-3); }
+.st-tag { font-family: var(--font-mono); font-size: 10px; font-weight: 600; fill: var(--k-global); }
+.st-tag2 { font-family: var(--font-mono); font-size: 9.5px; font-weight: 600; fill: var(--dg-op-ink); }
 .st-rail { stroke: var(--k-global); stroke-width: 1.6; }
 .st-dot { fill: var(--k-global); }
-.st-pool { stroke: var(--k-mamba); stroke-width: 1.4; stroke-dasharray: 4 3; }
-.st-engram-link { stroke: var(--k-dense); stroke-width: 1.2; }
-.st-io { fill: var(--surface-2); stroke: var(--ink-3); }
-.st-flow { stroke: var(--ink-3); stroke-width: 1.3; }
+.st-pool { stroke: var(--dg-route); stroke-width: 1.4; stroke-dasharray: 4 3; }
+.st-engram-link { stroke: var(--dg-op); stroke-width: 1.2; }
+.st-io { fill: #ffffff; stroke: var(--dg-proj-line); stroke-width: 1.2; }
+.st-flow { stroke: #7a8494; stroke-width: 1.3; }
 .st-bridge { stroke: var(--k-global); stroke-width: 2; }
-.st-swatch { width: 0.95rem; height: 0.7rem; border-radius: 2px; display: inline-block; border: 1.5px solid; }
-.st-swatch.st-swa { background: color-mix(in srgb, var(--k-swa) 22%, var(--surface)); border-color: var(--k-swa); }
-.st-swatch.st-full { background: color-mix(in srgb, var(--k-global) 30%, var(--surface)); border-color: var(--k-global); }
-.st-swatch.st-reindex { background: color-mix(in srgb, var(--k-mamba) 24%, var(--surface)); border-color: var(--k-mamba); }
-.st-swatch.st-reuse { background: var(--surface); border-color: var(--rule); }
-.st-swatch.st-nope { background: color-mix(in srgb, var(--k-linear) 22%, var(--surface)); border-color: var(--k-linear); }
-.st-swatch.st-engram { background: color-mix(in srgb, var(--k-dense) 26%, var(--surface)); border-color: var(--k-dense); border-radius: 6px; }
+.st-col { fill: #f7f8fa; stroke: #dfe3e9; stroke-width: 1; }
+.st-swatch { width: 0.95rem; height: 0.7rem; border-radius: 3px; display: inline-block; border: 1.5px solid; }
+.st-swatch.st-swa { background: color-mix(in srgb, var(--k-swa) 30%, #ffffff); border-color: var(--k-swa); }
+.st-swatch.st-full { background: color-mix(in srgb, var(--k-global) 24%, #ffffff); border-color: var(--k-global); }
+.st-swatch.st-reindex { background: var(--dg-route-bg); border-color: var(--dg-route); }
+.st-swatch.st-reuse { background: #ffffff; border-color: #cfd5dd; }
+.st-swatch.st-nope { background: color-mix(in srgb, var(--k-sparse) 16%, #ffffff); border-color: var(--k-sparse); }
+.st-swatch.st-engram { background: var(--dg-op-bg); border-color: var(--dg-op); border-radius: 6px; }
 
 /* ===== App bar =====
    A standalone site in the same family as sunnyguha.com: its paper, ink and
@@ -782,7 +853,6 @@ h4 { font-size: var(--step-0); color: var(--ink-2); }
 table.grid thead th { font-family: var(--font-body); font-weight: 600; font-size: var(--step-1); border-bottom: 2px solid var(--rule); }
 .pick .pn, .rail-title, .st-title { font-family: var(--font-body); font-weight: 600; font-stretch: normal; }
 .bignum .n { font-family: var(--font-mono); font-weight: 500; font-size: var(--step-3); }
-.dg-l, .st-l { font-family: var(--font-body); font-weight: 600; }
 .dg-repeat { font-family: var(--font-body); font-weight: 600; font-size: 15px; }
 .panel { border-radius: var(--radius); box-shadow: none; }
 .pill, .gchip, .chip, .seg, .swap { border-radius: 3px; }
