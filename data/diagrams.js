@@ -2138,6 +2138,61 @@ window.DIAGRAMS = {
       ] },
     ],
   },
+  mistral5: {
+    s: "C",
+    caption: "One Mistral 5 Flash block, drawn from Mistral's vLLM model code and params.json. All 52 blocks share three residual streams. Each sublayer reads a gated sum of the streams and writes its output back to all three, scaling the old value by a learned retention between 0.9 and 1. The mixer is Gated DeltaProduct in 40 blocks and NoPE sparse MQA in 12. In 36 blocks the FFN is a shortcut latent MoE: the routed experts read the block input before the mixer writes, while the shared expert reads after. Four blocks have a dense clamped-ReLU² FFN instead, and 12 GDP blocks have no FFN. Nano is the same block at width 3072.",
+    inputs: [{ row: [
+      { l: "Token embedding", s: "262,144 × 5632, copied to 3 streams", n: true },
+      { l: "Pixtral ViT + merge", s: "30 layers × 2048, 2 × 2 patch merge" },
+    ] }],
+    block: {
+      title: "Block",
+      repeat: "× 52",
+      stream: "3 residual streams",
+      note: "40 GDP + 12 sparse MQA · 36 MoE, 4 dense, 12 no FFN",
+      branches: [
+        {
+          title: "Token mixer (40 GDP or 12 sparse MQA)",
+          steps: [
+            { l: "Wide read + RMSNorm", s: "Σ σ(rₖ)·Sₖ over 3 streams", n: true, k: "norm" },
+            { l: "GDP: q, 3 × (k, v, β), gate", s: "40 heads, conv 4, L2-norm q, k", n: true, o: "q [T, 40, 128] · k, v × 3 steps" },
+            { l: "Decay, then 3 delta steps", s: "β = σ(·) < 1, FP32 state 64 × 128", n: true, k: "core", o: "[T, 40, 64]" },
+            { l: "SiLU gate, then RMSNorm", s: "norm after the gate, per 64-dim group", n: true },
+            { l: "Indexer: top-2,048", s: "8 heads × 128, FP8, own per layer", n: true, o: "2,048 ids" },
+            { l: "or sparse MQA, NoPE", s: "32 Q / 1 KV × 256, FP8 KV cache", n: true, k: "core", o: "[T, 32, 256]" },
+            { l: "Output projection", s: "→ 5632" },
+          ],
+          merge: { l: "Wide write: Sₖ ← γₖ·Sₖ + 2σ(wₖ)·y", s: "γₖ in (0.9, 1); static per layer", n: true },
+        },
+        {
+          title: "Shortcut latent MoE (36 blocks)",
+          steps: [
+            { row: [
+              { l: "Shortcut read + RMSNorm", s: "block input, before the mixer", n: true, k: "norm", o: "[T, 5632]" },
+              { l: "Wide read + RMSNorm", s: "after the mixer's write", k: "norm", o: "[T, 5632]" },
+            ] },
+            { row: [
+              { l: "σ router + latent down", s: "top-10 of 512 · 5632 → 1536", n: true, k: "route", o: "10 ids · [T, 1536]" },
+              { l: "Shared expert up", s: "5632 → 7168, clamped ReLU²", n: true, k: "ffn" },
+            ] },
+            { row: [
+              { l: "10 latent experts, MXFP4", s: "ReLU² 1536 → 7168 → 1536, then RMSNorm, up to 5632", n: true, k: "ffn", o: "[T, 5632]" },
+              { l: "Shared expert down", s: "7168 → 5632", k: "ffn", o: "[T, 5632]" },
+            ] },
+            { l: "Routed × weights + shared", s: "renormalized scores × 3.16", k: "op" },
+          ],
+          merge: { l: "Wide write", s: "learned per stream", n: true },
+        },
+      ],
+    },
+    outputs: [
+      { l: "Final wide read + RMSNorm", s: "replaces the final norm", n: true, k: "norm" },
+      { row: [
+        { l: "LM head, FP32 logits", s: "untied, 262,144" },
+        { l: "MTP layer, 3 drafts", s: "sparse MQA + latent MoE", n: true },
+      ] },
+    ],
+  },
 };
 
 /*
@@ -2211,6 +2266,15 @@ window.STACKS = {
 // Mechanism close-ups drawn under a model's block diagram. Kind "gr": one Gated Residual (Qwen4
 // family), drawn by grFigure in assets/app.js. d and r are null when the lab has not published them.
 window.DETAILS = {
+  mistral5: [{
+    kind: "gdp",
+    title: "Gated DeltaProduct, close up",
+    s: "C+D",
+    steps: 3, heads: 40, dk: 128, dv: 64, d: 5632, group: 64, floor: "−20",
+    cmpTitle: "Gated DeltaNet, for comparison",
+    cmp: { state: "dv × dk per head, FP32", norm: "RMSNorm(o) ⊙ SiLU(gate) in Qwen3-Next" },
+    caption: "One head of one Gated DeltaProduct (GDP) layer in Mistral 5 Flash, processing one token, beside the one-step Gated DeltaNet used by the Qwen3-Next line. The state S is a 64 × 128 matrix per head that maps keys to values. Each token first decays it once, α = exp(−e^A·softplus(a + dt_bias)), floored at log α ≥ −20 in Flash (Nano has no floor). Then 3 delta-rule steps each overwrite what S returns for key kᵢ, moving it toward vᵢ by βᵢ = σ(·), which stays below 1, so no step flips the state's sign. q reads the state once, after the third step. Gated DeltaNet does the same with one step. Mistral's vLLM code runs each token as 3 consecutive gated delta-rule steps, with the decay on the first and q on the last (gdp.py, _expand_householder_updates). The output is multiplied by SiLU(gate) and then RMSNormed per 64-dim group (norm_before_gate=False); Qwen3-Next normalizes first. Sizes from params.json: 40 heads, k 128, v 64, 3 steps (num_householder). Derived: the state is 32 KiB per head in FP32, 50 MiB per sequence across 40 heads and 40 GDP layers (Nano: 24 heads × 32 layers, 24 MiB). The median half-life at zero input, read from the released A_log and dt_bias, is 15.1 tokens in Flash and 33.1 in Nano.",
+  }],
   qwen435: [{
     kind: "gr",
     title: "Gated Residual, close up",

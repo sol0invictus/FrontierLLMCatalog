@@ -891,6 +891,110 @@
     </figure>`;
   }
 
+  /* ---------- Gated DeltaProduct in detail (inline SVG) ---------- */
+  // One head, one token of a Gated DeltaProduct layer, beside one-step Gated DeltaNet, from a
+  // window.DETAILS entry of kind "gdp": { title, s, caption, steps, heads, dk, dv, d, group, floor, cmp }.
+  function gdpFigure(m, G) {
+    const W = 800, E = [], B = [], P = [], used = new Set();
+    const aid = `gdp-arrow-${m.id}`, A = `marker-end="url(#${aid})"`;
+    const t = svgText;
+    const n = G.steps || 3, dk = G.dk, dv = G.dv;
+    const sub = (i) => "₀₁₂₃₄₅₆₇₈₉"[i];
+    const keep = (txt) => txt.replace(/\[[^\]]*\]/g, (x) => x.replace(/ /g, " "));
+    const box = (x, y, w, h, k, l, s, lines = 2, ghost = false) => {
+      if (!ghost) used.add(k);
+      B.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" class="${ghost ? "dg-ghost" : `dg-box dg-k-${k}`}"/>`);
+      const subs = s ? wrapText(keep(s), "dg-s", w - 18, lines) : [];
+      const b = l ? y + h / 2 - (16 + subs.length * 14) / 2 + 12 : y + h / 2 - subs.length * 7 - 12;
+      if (l) B.push(t(x + w / 2, b, l, ghost ? "dg-s" : k === "norm" ? "dg-nl" : "dg-l", "middle", w - 18));
+      subs.forEach((ln, i) => B.push(t(x + w / 2, b + 16 + i * 14, ln, "dg-s", "middle", w - 18)));
+      return { x, y, w, h, cx: x + w / 2, cy: y + h / 2, bottom: y + h, right: x + w };
+    };
+    const pill = (x, y, txt) => {
+      const pw = measure(txt, "dg-pill") + 14;
+      P.push(`<rect x="${(x - pw / 2).toFixed(1)}" y="${y - 9}" width="${pw.toFixed(1)}" height="18" rx="9" class="dg-pill-bg"/>`);
+      P.push(t(x, y + 3.8, txt, "dg-pill", "middle"));
+    };
+    const down = (a, b) => E.push(`<line x1="${a.cx}" y1="${a.bottom}" x2="${b.cx}" y2="${b.y - 1}" class="dg-edge" ${A}/>`);
+    const left = (from, to, label) => {
+      E.push(`<line x1="${from.x}" y1="${to.cy}" x2="${to.right + 1}" y2="${to.cy}" class="dg-edge" ${A}/>`);
+      if (label) pill((from.x + to.right) / 2, to.cy, label);
+    };
+
+    // Columns: one-step Gated DeltaNet on the left, Mistral's GDP in the middle, inputs on the right.
+    const L = { x: 20, w: 180 }, C = { x: 250, w: 280 }, R = { x: 610, w: 170 };
+    const rows = [40, 112, 184, 256, 328, 400, 472, 544], h = 50;
+    P.push(t(L.x + L.w / 2, 20, G.cmpTitle || "Gated DeltaNet, for comparison", "dg-ftitle", "middle", L.w + 20));
+    P.push(t(C.x + C.w / 2, 20, `Gated DeltaProduct: one head, one token`, "dg-ftitle", "middle", C.w + 30));
+    P.push(t(R.x + R.w / 2, 20, "From the projections", "dg-ftitle", "middle", R.w + 10));
+
+    // Middle: decay once, n delta steps, read once.
+    const c0 = box(C.x, rows[0], C.w, h, "rec", "State Sₜ₋₁", `${dv} × ${dk} per head (values × keys), FP32`);
+    const c1 = box(C.x, rows[1], C.w, h, "op", "Decay once", `S ← α·S before step 1${G.floor ? `; log α ≥ ${G.floor}` : ""}`);
+    const cs = [];
+    for (let i = 1; i <= n; i++) cs.push(box(C.x, rows[1 + i], C.w, h, "rec", `Delta step ${i}`, `S ← S + β${sub(i)}(v${sub(i)} − S·k${sub(i)})k${sub(i)}ᵀ`));
+    const r0 = 2 + n;
+    const c5 = box(C.x, rows[r0], C.w, h, "rec", "Read once", `o = S·q / √${dk}, after step ${n} only`);
+    const c6 = box(C.x, rows[r0 + 1], C.w, h, "norm", "SiLU gate, then RMSNorm", `RMSNorm(o ⊙ SiLU(gate)), per ${G.group}-dim group`);
+    const c7 = box(C.x, rows[r0 + 2], C.w, 40, "proj", "Output projection", `${G.heads} heads × ${dv} → ${G.d.toLocaleString("en-US")}`);
+    [c0, c1, ...cs, c5, c6, c7].reduce((a, b) => (down(a, b), b));
+    pill(c7.cx, c7.bottom + 16, `[T, ${G.d.toLocaleString("en-US")}]`);
+    E.push(`<line x1="${c7.cx}" y1="${c7.bottom}" x2="${c7.cx}" y2="${c7.bottom + 7}" class="dg-edge"/>`);
+
+    // Recurrence: the state after the last step is the next token's starting state.
+    const last = cs[cs.length - 1], lx = 226;
+    E.push(`<path d="M${C.x},${last.cy} H${lx + 6} Q${lx},${last.cy} ${lx},${last.cy - 6} V${c0.cy + 6} Q${lx},${c0.cy} ${lx + 6},${c0.cy} H${C.x - 1}" class="dg-bypass" fill="none" stroke-dasharray="5 4" ${A}/>`);
+    E.push(`<circle cx="${C.x}" cy="${last.cy}" r="3" class="dg-dot"/>`);
+    P.push(`<text x="${lx - 8}" y="${(c0.cy + last.cy) / 2}" class="dg-s" text-anchor="middle" transform="rotate(-90 ${lx - 8} ${(c0.cy + last.cy) / 2})">Sₜ carries to token t + 1</text>`);
+
+    // Right: what each step consumes.
+    const rD = box(R.x, rows[1], R.w, h, "op", "Decay, β projection", `a, β${sub(1)}…β${sub(n)}; β\u00a0=\u00a0σ(·)\u00a0<\u00a01`);
+    left(rD, c1, "α");
+    const kvTop = rows[2], kvBot = rows[1 + n] + h;
+    const rKV = box(R.x, kvTop, R.w, kvBot - kvTop, "proj", "Keys and values", `${n} of each per head: k\u00a0${dk}, v\u00a0${dv}. Kernel-4 causal conv over tokens, then L2-norm on keys`, 5);
+    cs.forEach((c, i) => left(rKV, c, `k${sub(i + 1)} v${sub(i + 1)} β${sub(i + 1)}`));
+    const rQ = box(R.x, rows[r0], R.w, h, "proj", "Query", `${dk} per head, conv + L2-norm`);
+    left(rQ, c5, "q");
+    const rG = box(R.x, rows[r0 + 1], R.w, h, "proj", "Output gate", `${dv} per head`);
+    left(rG, c6, "gate");
+
+    // Left: Gated DeltaNet does one step, then reads.
+    const cmp = G.cmp || {};
+    const l0 = box(L.x, rows[0], L.w, h, "rec", "State Sₜ₋₁", cmp.state || "per head");
+    const l1 = box(L.x, rows[1], L.w, h, "op", "Decay", "S ← α·S");
+    const l2 = box(L.x, rows[2], L.w, h, "rec", "One delta step", "S ← S + β(v − S·k)kᵀ");
+    const ghosts = [];
+    for (let i = 3; i < 2 + n; i++) ghosts.push(box(L.x, rows[i], L.w, h, "", "", "no further steps", 1, true));
+    const l5 = box(L.x, rows[r0], L.w, h, "rec", "Read", "o = S·q");
+    const l6 = box(L.x, rows[r0 + 1], L.w, h, "norm", "RMSNorm, then gate", cmp.norm || "RMSNorm(o) ⊙ SiLU(gate)");
+    down(l0, l1); down(l1, l2); down(l2, l5); down(l5, l6);
+
+    // Bottom: how the kernel runs it, n consecutive delta-rule steps per token.
+    const fy = 620, fh = 150;
+    B.push(`<rect x="10" y="${fy}" width="${W - 20}" height="${fh}" rx="14" class="dg-frame"/>`);
+    B.push(t(26, fy + 22, `How the kernel runs it: each token becomes ${n} steps of the ordinary gated delta rule`, "dg-ftitle", "start", W - 52));
+    const cells = [];
+    ["t", "t + 1"].forEach((tok) => { for (let i = 1; i <= n; i++) cells.push([tok, i]); });
+    const bw = 112, bg = (W - 40 - bw * cells.length) / (cells.length - 1);
+    cells.forEach(([tok, i], j) => {
+      const s = `${i === 1 ? "α, " : "log\u00a0α\u00a0=\u00a00, "}k${sub(i)}, v${sub(i)},\u00a0β${sub(i)}${i === n ? "; read\u00a0q" : ""}`;
+      const b = box(20 + j * (bw + bg), fy + 40, bw, 62, i === n ? "rec" : i === 1 ? "op" : "rec", `${tok}, step ${i}`, s, 2);
+      if (j) E.push(`<line x1="${b.x - bg}" y1="${b.cy}" x2="${b.x - 1}" y2="${b.cy}" class="dg-edge" ${A}/>`);
+    });
+    P.push(t(26, fy + 124, `The decay rides on each token's first step and q reads only on its last, so standard Gated DeltaNet kernels run GDP over ${n}T steps.`, "dg-s", "start", W - 52));
+    P.push(t(26, fy + 139, `Per token the state is multiplied by α·H${sub(1)}…H${sub(n)}, with Hᵢ = I − βᵢkᵢkᵢᵀ: up to ${n} rank-1 edits for one decay and one read.`, "dg-s", "start", W - 52));
+    const H = fy + fh + 6;
+    const legend = Object.keys(DG_KINDS).filter((k) => used.has(k)).map((k) => `<span class="lg">${dgGlyph(k)}${esc(DG_KINDS[k])}</span>`).join("");
+    return `<figure class="dg">
+      <div class="dg-scroll"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(G.caption)}" class="dg-svg">
+        <defs><marker id="${aid}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0.5 L10,5 L0,9.5 L2.5,5 z" class="dg-head"/></marker></defs>
+        ${E.join("\n")}${B.join("\n")}${P.join("\n")}
+      </svg></div>
+      <div class="legend-row tight dg-legend">${legend}</div>
+      <figcaption>${esc(G.caption)}${src(G.s)}</figcaption>
+    </figure>`;
+  }
+
   /* ---------- KV cache ---------- */
   function kvFor(m, ctx) {
     const k = m.kv;
@@ -1189,7 +1293,7 @@
           <div class="hero-side">${heroFacts(m)}</div>
         </div>${keyRefs(m)}`),
       sec("sec-architecture", "Architecture", noLayers ? "The layer count and widths are not published, so this section shows the published design and the spec sheet only." : `Each column of the strip is one layer${m.layers.some((l) => l.mixer === "attn") ? "" : " from config.json"}: token mixer on top, FFN below. Hover a cell for its index.`,
-        `${refsLine(m, "arch")}${m.family ? `<h3 class="mini first">${esc(m.family.title || "Sizes")}</h3><div class="panel pad">${sizeTable(m.family)}</div>` : ""}<h3 class="mini${m.family ? "" : " first"}">Layer layout</h3><div class="panel pad">${noLayers ? "" : layerLegend([m])}${strip(m, maxDepth)}<p class="strip-note">${esc(m.layersNote)}</p></div>${window.STACKS && window.STACKS[m.id] ? `<h3 class="mini">Layer stack</h3><div class="panel pad">${stackFigure(m)}</div><h3 class="mini">One layer</h3>` : window.DIAGRAMS[m.id] ? `<h3 class="mini">Block diagram</h3>` : ""}${window.DIAGRAMS[m.id] ? `<div class="panel pad">${diagramFigure(m)}</div>` : ""}${((window.DETAILS && window.DETAILS[m.id]) || []).filter((G) => G.kind === "gr").map((G) => `<h3 class="mini">${esc(G.title)}</h3><div class="panel pad">${grFigure(m, G)}</div>`).join("")}
+        `${refsLine(m, "arch")}${m.family ? `<h3 class="mini first">${esc(m.family.title || "Sizes")}</h3><div class="panel pad">${sizeTable(m.family)}</div>` : ""}<h3 class="mini${m.family ? "" : " first"}">Layer layout</h3><div class="panel pad">${noLayers ? "" : layerLegend([m])}${strip(m, maxDepth)}<p class="strip-note">${esc(m.layersNote)}</p></div>${window.STACKS && window.STACKS[m.id] ? `<h3 class="mini">Layer stack</h3><div class="panel pad">${stackFigure(m)}</div><h3 class="mini">One layer</h3>` : window.DIAGRAMS[m.id] ? `<h3 class="mini">Block diagram</h3>` : ""}${window.DIAGRAMS[m.id] ? `<div class="panel pad">${diagramFigure(m)}</div>` : ""}${((window.DETAILS && window.DETAILS[m.id]) || []).filter((G) => G.kind === "gr" || G.kind === "gdp").map((G) => `<h3 class="mini">${esc(G.title)}</h3><div class="panel pad">${G.kind === "gdp" ? gdpFigure(m, G) : grFigure(m, G)}</div>`).join("")}
          <div class="arch-grid">
            <div class="arch-main"><h3 class="mini">Spec sheet</h3>${specTable([m])}</div>
            <div class="arch-side">${kvCard(m)}${paramBlock(m)}

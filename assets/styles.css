@@ -561,6 +561,7 @@ figure.dg { margin: 0; display: flex; flex-direction: column; gap: 0.9rem; }
 
 /* Layer frame and branch panels */
 .dg-frame { fill: #ffffff; stroke: #e3e7ec; stroke-width: 1; }
+.dg-ghost { fill: none; stroke: #cfd5dc; stroke-width: 1; stroke-dasharray: 4 3; }
 .dg-ftitle { font-family: var(--font-dg); font-size: 14px; font-weight: 600; fill: var(--ink-2); }
 .dg-stream { font-family: var(--font-dg); font-size: 11.5px; fill: var(--ink-3); }
 .dg-rep { fill: var(--ink); }

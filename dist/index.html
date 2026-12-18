@@ -575,6 +575,7 @@ figure.dg { margin: 0; display: flex; flex-direction: column; gap: 0.9rem; }
 
 /* Layer frame and branch panels */
 .dg-frame { fill: #ffffff; stroke: #e3e7ec; stroke-width: 1; }
+.dg-ghost { fill: none; stroke: #cfd5dc; stroke-width: 1; stroke-dasharray: 4 3; }
 .dg-ftitle { font-family: var(--font-dg); font-size: 14px; font-weight: 600; fill: var(--ink-2); }
 .dg-stream { font-family: var(--font-dg); font-size: 11.5px; fill: var(--ink-3); }
 .dg-rep { fill: var(--ink); }
@@ -8501,6 +8502,225 @@ window.MODELS = [
     },
   },
 
+  /* ------------------------------------------------------------------ */
+  {
+    id: "mistral5",
+    glance: {"date": "2026-12-17", "attn": "GDP + sparse MQA (DSA), NoPE · 10:3", "moe": "512 → 10 + 1 shared, latent", "tokens": "30T (Nano 21T)", "report": "Card + code", "sig": "3-stream residual, shortcut latent MoE, Gated DeltaProduct; pretrained with NVIDIA"},
+    benchSource: { s: "B+C", t: "Flash (Max effort) as Artificial Analysis ran it, from the model card's tables (tier 3); the launch blog's charts (tier 2) repeat most of them. Where the blog gives a different number it wins and the card's is in the note. Coding Agent Index rows use Mistral Vibe as the harness. Nano's scores are in the family table above. The blog's internal suites (monorepo PRs, multi-turn agent tasks, front-end builds, spreadsheets) are in the highlights, not the table." },
+    name: "Mistral 5 (NemoChonk)",
+    slug: "mistral-5",
+    org: "Mistral AI",
+    released: "2026-12-17 (Preview weights for Nano and Flash, API, OpenRouter; launch blog). Model cards edited three times the same day",
+    license: "Mistral 5 Ecosystem Open-Weight License (modified MIT; a Model-as-a-Service business or an organization with more than $1B annual revenue needs a separate agreement)",
+    params: { total: "422B", active: "24B" },
+    contextShort: "1M",
+    modalitiesShort: "Text + image → text",
+    tagline:
+      "Mistral 5 is two preview models nicknamed the NemoChonks: Nano (95B, 6.7B active, one H100) and Flash (422B, 24B active). The Mistral and NVIDIA Nemotron teams pretrained them together, and Mistral post-trained them alone. The design breaks with Mistral Large 4. Most layers are Gated DeltaProduct linear attention, and the rest are NoPE sparse MQA with a DSA indexer. The residual is three streams with fixed learned read and write gates. The routed experts work in a small latent space and read the block's input, so they can run alongside the mixer. On the Artificial Analysis Intelligence Index, Flash scores 40.4, level with DeepSeek-V4.1-Flash at under half Mistral Large 4's size.",
+    disclosure: { arch: "detailed", pretrain: "minimal", sft: "minimal", rl: "minimal" },
+    docs: [
+      { kind: "B", label: "Mistral 5. Nano and Flash (launch blog, 2026-12-17)", url: "https://mistral.ai/news/mistral-5/" },
+      { kind: "B", label: "Mistral docs: Mistral 5 Flash", url: "https://docs.mistral.ai/models/mistral-5-flash" },
+      { kind: "B", label: "Mistral docs: Mistral 5 Nano", url: "https://docs.mistral.ai/models/mistral-5-nano" },
+      { kind: "C", label: "HF model card: NemoChonk-Flash-422B-A24B-Preview", url: "https://huggingface.co/mistralai/NemoChonk-Flash-422B-A24B-Preview" },
+      { kind: "C", label: "HF model card: NemoChonk-Nano-95B-A7B-Preview", url: "https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview" },
+      { kind: "C", label: "Flash card, first revision (token counts and data mix, later removed)", url: "https://huggingface.co/mistralai/NemoChonk-Flash-422B-A24B-Preview/blob/9f04c09b0444936bcae65aff4709310582a5650a/README.md" },
+      { kind: "C", label: "Nano card, first revision (token count, later removed)", url: "https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/blob/9cd610c3f4de49ebdaed5ca745acee74757713d6/README.md" },
+      { kind: "C", label: "params.json (Flash)", url: "https://huggingface.co/mistralai/NemoChonk-Flash-422B-A24B-Preview/blob/main/params.json" },
+      { kind: "C", label: "params.json (Nano)", url: "https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/blob/main/params.json" },
+      { kind: "C", label: "consolidated.safetensors.index.json (Flash)", url: "https://huggingface.co/mistralai/NemoChonk-Flash-422B-A24B-Preview/blob/main/consolidated.safetensors.index.json" },
+      { kind: "C", label: "Mistral's reference vLLM fork (mistral_large5 model code)", url: "https://github.com/mistral/Mistral5-NemoChonk-Preview/tree/main/vllm/models/mistral/mistral_large5/nvidia" },
+      { kind: "C", label: "params.json → config converter and layer-pattern parser", url: "https://github.com/mistral/Mistral5-NemoChonk-Preview/blob/main/vllm/transformers_utils/configs/mistral.py" },
+      { kind: "C", label: "Mistral 5 Ecosystem Open-Weight License", url: "https://huggingface.co/mistralai/NemoChonk-Flash-422B-A24B-Preview/blob/main/LICENSE.md" },
+      { kind: "X", label: "Elie Bakouch: architecture and weights deep dive (X, 2026-12-17)", url: "https://x.com/eliebakouch/status/2133711562158317880" },
+      { kind: "X", label: "Sebastian Raschka: Mistral 5 Architecture Notes (X article, 2026-12-18; DGX Spark measurements)", url: "https://x.com/rasbt/status/2133918364170965102" },
+      { kind: "X", label: "Digg: Mistral introduces the NemoChonks (NVIDIA's Nemotron 4 claim)", url: "https://digg.com/tech/x7eqctt2" },
+    ],
+    // From params.json hybrid_layer_pattern (Flash): M = GDP, * = sparse MQA, then E = MoE or - = dense FFN for the mixer before it.
+    layers: (function () {
+      const pat = "M-M-M*EMEMEM*EMEMEM*EMEMEM*EMEMEM*EMEMEM*EMEMEM*EMEMEMEM*EMEMEM*EMEMEM*EMEMEM*EMEMEM*EMEM-M-";
+      const out = [];
+      for (const ch of pat) {
+        if (ch === "M" || ch === "*") out.push({ mixer: ch === "M" ? "linear" : "sparse", ffn: null });
+        else out[out.length - 1].ffn = ch === "E" ? "moe" : "dense";
+      }
+      return out;
+    })(),
+    layersNote: "Flash: 52 blocks from the 92-sublayer hybrid_layer_pattern in params.json, parsed as Mistral's vLLM code does (a mixer, M or *, owns the FFN that follows it, E or -). 40 GDP + 12 sparse MQA; 36 MoE, 4 dense (blocks 0, 1, 50, 51), and 12 GDP blocks with no FFN, one before each sparse block. Nano: 40 blocks, 32 GDP + 8 sparse MQA, 28 MoE.",
+    kv: { globalLayers: 12, swaLayers: 0, window: 0, kvHeads: 1, headDim: 256, stateBytes: 0, stateLabel: "", perTokenBytes: 12 * (2 * 256 * 2 + 128 * 2), fixedBytes: 40 * 40 * 64 * 128 * 4, perTokLabel: "Sparse MQA K + V and indexer key per token, BF16 (12 layers)", fixedLabel: "GDP state, FP32 (40 layers × 40 heads × 64 × 128)", note: "Flash. Only the 12 sparse-MQA layers keep a per-token cache: one 256-dim K and V head plus a 128-dim indexer key. Shown in BF16 like other models here; Mistral serves both in FP8 (fp8_kv_cache, fp8_indexer), about half. Nano: 8 layers, 10 KiB per token and 24 MiB of state." },
+    specs: {
+      params: { v: "Flash 422.1B total / 24.1B active, Nano 95.2B / 6.7B (cards). Summed from the safetensors headers, with MXFP4 experts at two weights per byte: Flash 422.2B text, plus 11.5B MTP and 1.7B vision (435.5B in all), and 24.3B active with embedding and head. Nano: 95.19B text, 6.76B active", s: "C+D" },
+      sparsity: { v: "5.7% for Flash (24.1B / 422.1B); 7.0% for Nano", s: "D" },
+      layers: { v: "Flash 52 blocks (92 sublayers): 40 GDP + 12 sparse MQA. Nano 40 blocks (72 sublayers): 32 GDP + 8 sparse MQA", s: "C" },
+      hidden: { v: "5632 (Nano 3072)", s: "C" },
+      vocab: { v: "262,144, Tekken tokenizer 'n4-v6' (tekken.json v15); Mistral Large 4 used 204,800", s: "C" },
+      context: { v: "1,048,576 for both. No RoPE anywhere, so no YaRN (yarn: null). The API caps output at 256K", s: "B+C" },
+      mixer: { v: "Hybrid: Gated DeltaProduct (GDP), a Gated DeltaNet with 3 Householder updates per token, and sparse multi-query attention over 2,048 tokens picked by a DSA lightning indexer", s: "C" },
+      heads: { v: "Sparse MQA: 32 Q / 1 KV × 256 (Nano 16 / 1). GDP: 40 QK and 40 V heads, key 128, value 64 (Nano 24)", s: "C" },
+      pattern: { v: "Flash: M- M- M, then 12 cycles that each open with a sparse block (*E ME ME M; the seventh has an extra ME), ending *E ME M- M-. So every sparse layer follows a GDP block with no FFN. Nano is the same shape with 8 cycles of mostly *E ME ME ME M. Every sparse layer has its own indexer (dsa.sharing is 'full' on all of them); Mistral Large 4 shared one in 28 of 72 layers", s: "C" },
+      position: { v: "NoPE in every layer (nope: 'nope'). The code notes that position reaches the model only through the GDP mixers. LeRoPE and SSMax, both new in Mistral Large 4, are off", s: "C" },
+      attnExtras: { v: "Sparse MQA has no QK-norm, no output gate and no softcap, with scale 1/√256. Indexer: 8 heads × 128 (Nano 4); queries come from LayerNorm(hidden) through a full-rank projection, the key gets its own LayerNorm, and per-head weights combine the heads. Indexer queries and keys and the attention KV cache are FP8", s: "C" },
+      ssm: { v: "Gated DeltaProduct. One fused projection makes q (40 × 128), keys and values for 3 update steps (3 × 40 × 128 and 3 × 40 × 64) and an output gate. q, k and v each get a kernel-4 causal conv; q and k are L2-normed. Each step's strength is β = σ(·) in (0, 1), not 2σ, so no step flips sign. A token decays the state once, −exp(A_log)·softplus(· + dt_bias), before its first step; Flash clamps that at −20, Nano does not. q reads the state after the third step. The output is multiplied by SiLU(gate) first and then RMSNormed per 64-dim group (norm_before_gate=False, the Mamba-2 order; Qwen3-Next's Gated DeltaNet normalizes first, then gates). State is 64 × 128 per head, in FP32", s: "C" },
+      moe: { v: "512 routed / top-10 in every MoE block, for both sizes", s: "C" },
+      shared: { v: "1 at full width (5632 → 7168 → 5632; Nano 3072 → 4096). It reads the streams after the mixer has written", s: "C" },
+      expertDim: { v: "7,168 (Nano 4,096). Each expert is a non-gated clamped-ReLU² MLP between 1,536-d latents (Nano 768), stored in MXFP4", s: "C" },
+      latent: { v: "Yes. A separate shortcut read of the block input (before the mixer) gets its own RMSNorm and feeds the router and one shared 5632 → 1536 down-projection. The 10 experts run in the latent; their weighted sum gets a latent RMSNorm and a 1536 → 5632 up-projection", s: "C" },
+      routing: { v: "Sigmoid scores from a gate computed in FP32. A load-balancing bias chooses the top 10: Flash adds it to the logits and Nano to the scores (router_bias_space). The weights are the unbiased scores, renormalized and × 3.16", s: "C" },
+      dense: { v: "4 blocks (Flash 0, 1, 50, 51; Nano 0, 1, 38, 39), non-gated clamped ReLU² 5632 → 22,528", s: "C" },
+      act: { v: "Clamped ReLU², relu(16·tanh(x/16))², non-gated, in every FFN: dense, shared and routed", s: "C" },
+      norm: { v: "Wide residual with 3 streams. Each sublayer reads Σₖ σ(rₖ)·Sₖ, then RMSNorm, and writes Sₖ ← γₖ·Sₖ + 2σ(wₖ)·y with γₖ = 1 − 0.1·σ(−ρₖ), so between 0.9 and 1. rₖ, wₖ and ρₖ are learned scalars per sublayer and stream, not functions of the input as in Qwen4's Gated Residual. The embedding is copied into all three streams, and a final read plus RMSNorm replaces the final norm", s: "C" },
+      head: { v: "Untied embedding and LM head; logits computed in FP32 (unemb_logits_in_fp32)", s: "C" },
+      mtp: { v: "1 MTP layer (sparse MQA + latent MoE on a plain residual) run 3 deep for 3 draft tokens. RMSNorm(embedding) and RMSNorm(hidden) are concatenated and projected 11,264 → 5,632. Trained from scratch with the model (card); 11.5B parameters (Nano 3.3B)", s: "C+D" },
+      kv: { v: "≈ 15 KiB per token in BF16: 12 × (256 K + 256 V + 128 indexer K) × 2 B (Nano 10 KiB). Served in FP8, about half", s: "D" },
+      state: { v: "GDP state = 50 MiB in FP32 (40 layers × 40 heads × 64 × 128 × 4 B) plus conv states; Nano 24 MiB", s: "D" },
+      precision: { v: "Routed experts ship in MXFP4 (UE8M0 scale per 32); params.json marks them experts_fake_quant: mxfp4, so they were trained against simulated 4-bit. The rest of Flash is BF16; Nano's dense projections are FP8 E4M3 with per-32 UE8M0 scales. Pretrained at MXFP8 (card). Checkpoints: Nano ~58 GiB, Flash ~241 GiB", s: "C" },
+      modalities: { v: "Text + image → text; reasoning effort low / high / max (default high)", s: "C" },
+      encoders: { v: "Pixtral vision encoder, the same shape as Mistral Large 4's: 30 layers, 2048 wide, 16 heads, patch 14, up to 1540 px, 2 × 2 patch merge. ≈ 1.7B parameters", s: "C+D" },
+    },
+    paramBreakdown: {
+      s: "C+D",
+      note: "Flash, summed from the safetensors headers in billions; MXFP4 routed experts count two weights per byte. Excludes 11.5B MTP and 1.7B vision",
+      parts: [
+        { label: "Routed experts (36 × 512)", b: 405.9 },
+        { label: "GDP mixers (40)", b: 7.5 },
+        { label: "Shared experts", b: 2.9 },
+        { label: "Embedding + LM head", b: 3.0 },
+        { label: "Sparse MQA + indexers (12)", b: 1.2 },
+        { label: "Dense FFNs (4)", b: 1.0 },
+        { label: "Routers + latent projections", b: 0.7 },
+      ],
+    },
+    family: {
+      title: "Two sizes, one recipe",
+      head: "Model",
+      cols: ["Mistral 5 Nano", "Mistral 5 Flash"],
+      hl: 1,
+      big: { total: "95B / 422B", active: "6.7B / 24B", layers: "40 / 52" },
+      note: "Both are Preview checkpoints of one design from one joint pretraining program; the rest of the page describes Flash. Nano's card calls it the first model Mistral pretrained jointly with NVIDIA. Scores are Artificial Analysis runs at Max effort as listed on each card; the blog's chart gives Nano 35.6 on the Intelligence Index.",
+      rows: [
+        { g: "Shape", k: "Total / active", v: ["95.2B / 6.7B", "422.1B / 24.1B"], s: "C" },
+        { g: "Shape", k: "Blocks (sublayers)", v: ["40 (72)", "52 (92)"], s: "C" },
+        { g: "Shape", k: "GDP + sparse MQA", v: ["32 + 8 (4 : 1)", "40 + 12 (10 : 3)"], s: "C" },
+        { g: "Shape", k: "d_model", v: ["3,072", "5,632"], s: "C" },
+        { g: "Shape", k: "Sparse MQA heads", v: ["16 Q / 1 KV × 256", "32 Q / 1 KV × 256"], s: "C" },
+        { g: "Shape", k: "GDP heads (k 128, v 64)", v: ["24", "40"], s: "C" },
+        { g: "Shape", k: "Indexer heads", v: ["4", "8"], s: "C" },
+        { g: "Shape", k: "Expert latent / width", v: ["768 / 4,096", "1,536 / 7,168"], s: "C" },
+        { g: "Shape", k: "Dense FFN width", v: ["12,288", "22,528"], s: "C" },
+        { g: "Differences", k: "Router bias added to", v: ["sigmoid scores", "logits"], s: "C" },
+        { g: "Differences", k: "GDP log-decay floor", v: ["none", "−20"], s: "C" },
+        { g: "Differences", k: "Non-expert weights", v: ["FP8 E4M3, per-32 scales", "BF16"], s: "C" },
+        { g: "Differences", k: "Median GDP half-life (zero input)", v: ["33 tokens", "15 tokens"], s: "C+D", note: "ln 2 / (exp(A_log)·softplus(dt_bias)) over all heads, from the checkpoints" },
+        { g: "Training", k: "Pretraining tokens", v: ["21T (14.7T + 6.3T)", "30T (21T + 9T)"], s: "C", note: "Both cards' first revisions; removed later on release day" },
+        { g: "Serving", k: "Checkpoint / GPUs", v: ["~58 GiB, 1 × H100 or H200", "~241 GiB, 8 × H100, 4 × H200 or 2 × B200"], s: "C" },
+        { g: "Serving", k: "DGX Spark, llama.cpp (one user's run)", v: ["55.9 GiB loaded, ~22 tok/s; 77.5 GiB peak with a 1M-token window", "Not measured"], s: "X+D", note: "Sebastian Raschka, text-only MXFP4/BF16 GGUF, 8K window, FP16 KV. Cutting the window from 1M to 32K saved 20.7 GiB, about half of it KV cache; the page's 10 KiB per token predicts 10 KiB × 1,015,808 = 9.7 GiB (D)" },
+        { g: "Serving", k: "API price (in / cached / out, per M)", v: ["$0.105 / $0.0125 / $0.30", "$0.21 / $0.025 / $0.60"], s: "B" },
+        { g: "Scores", k: "AA Intelligence Index v5.0.2", v: ["35.7", "40.4"], s: "C" },
+        { g: "Scores", k: "AA Coding Agent Index v2.1", v: ["31.1", "43.1"], s: "C" },
+        { g: "Scores", k: "AA Cyber Index v1", v: ["64.4", "65.0"], s: "C" },
+        { g: "Scores", k: "Terminal-Bench 4.1", v: ["32.8", "44.4"], s: "C" },
+        { g: "Scores", k: "FrontierCode-AA 2.0", v: ["28.2", "26.7"], s: "B", note: "Blog chart; Flash's card lists 24.9" },
+        { g: "Scores", k: "CritPt v2 hard", v: ["40.0", "53.5"], s: "C" },
+        { g: "Scores", k: "AA-Omniscience accuracy / non-hallucination", v: ["19.7 / 82.4", "36.7 / 54.9"], s: "C" },
+      ],
+    },
+    highlights: [
+      { t: "<b>A clean break from Mistral Large 4.</b> ML4 was converted in mid-pretraining to near-full MLA attention with RoPE, LeRoPE and SSMax. Mistral 5 drops all of that. Most layers are Gated DeltaProduct, and the 12 that attend over the whole context are NoPE sparse MQA with one 256-dim KV head. The cache is about 15 KiB per token in BF16 against ML4's 81.", s: "C+D" },
+      { t: "<b>Residual streams that forget.</b> Each write scales the old stream by γ between 0.9 and 1. γ starts at 0.999, but in the released weights the median is 0.914 in Nano and 0.923 in Flash. Most writes forget close to the 10% maximum, so a stream keeps mostly what the last few sublayers wrote.", s: "C+D" },
+      { t: "<b>Streams with jobs.</b> The read gates show a division of labour. In both models one stream is barely read by the mixers but heavily read by the routed experts' shortcut in late layers (Flash: mixers about 0.1, late shortcut reads 0.91). The other two trade off between early and late layers. Elie Bakouch reads the same pattern as two scratchpads and one highway.", s: "C+D+X" },
+      { t: "<b>MoE that hides behind the mixer.</b> The routed experts read the block's input, not the mixer's output. So routing and expert dispatch can start before the GDP or attention step finishes, and Mistral's vLLM code overlaps them on a side stream. The shared expert still reads the post-mixer state. LongCat-Flash used the same shortcut trick.", s: "C+X" },
+      { t: "<b>DeltaProduct with three small steps.</b> Each token decays the state once, then applies three delta-rule updates, each with β below 1, before the query reads. That adds write capacity per token and allows small rotations of the state without sign flips. Nano's heads keep memory longer than Flash's: a median half-life of 33 tokens against 15 at zero input.", s: "C+D" },
+      { t: "<b>Nemotron 3.5 Super's cousin.</b> The layout follows NVIDIA's Nemotron 3.5 Super: a few softmax-attention layers among many linear mixers, NoPE, and a 512-expert latent MoE with one shared expert. Mistral swaps each part: Gated DeltaProduct for Mamba-2, sparse MQA (1 KV head, DSA indexer) for 2-KV-head GQA, top-10 for top-22, and the routed path reads the block input (the shortcut). Both configs are on this page.", s: "C" },
+      { t: "<b>Small, then big.</b> Flash scores 40.4 on the AA Intelligence Index v5.0.2, against 40.6 for DeepSeek-V4.1-Flash-1214 at 552B. Nano scores 35.7, above Inkling 2 Small (30.7, 594B) and Qwen3.8-Flash-Next (28.2). On 200 held-out PRs from Mistral's monorepo, Flash solves 77% against 60% for ML4 and 6% for Devstral 2. On a 301-task multi-turn agent suite it scores 72.1% against ML4's 27.6%.", s: "B+C" },
+      { t: "<b>Ten weeks after ML4.</b> Mistral credits its own coding models: weekly contributions to its monorepo grew more than 5× in November, which sped up work on evals, data and RL.", s: "B" },
+    ],
+    refs: {
+      arch: [
+        { label: "params.json (Flash)", url: "https://huggingface.co/mistralai/NemoChonk-Flash-422B-A24B-Preview/blob/main/params.json", s: "C" },
+        { label: "params.json (Nano)", url: "https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/blob/main/params.json", s: "C" },
+        { label: "vLLM fork: mistral_large5 model, GDP, MoE, wide residual", url: "https://github.com/mistral/Mistral5-NemoChonk-Preview/tree/main/vllm/models/mistral/mistral_large5/nvidia", s: "C" },
+        { label: "Layer-pattern parser", url: "https://github.com/mistral/Mistral5-NemoChonk-Preview/blob/main/vllm/models/mistral/common/layer_pattern.py", s: "C" },
+        { label: "Model card: Model Provenance", url: "https://huggingface.co/mistralai/NemoChonk-Flash-422B-A24B-Preview", s: "C" },
+        { label: "Elie Bakouch's deep dive", url: "https://x.com/eliebakouch/status/2133711562158317880", s: "X" },
+        { label: "Sebastian Raschka: Mistral 5 Architecture Notes", url: "https://x.com/rasbt/status/2133918364170965102", s: "X" },
+      ],
+      pretrain: [
+        { label: "Launch blog", url: "https://mistral.ai/news/mistral-5/", s: "B" },
+        { label: "Flash card, first revision", url: "https://huggingface.co/mistralai/NemoChonk-Flash-422B-A24B-Preview/blob/9f04c09b0444936bcae65aff4709310582a5650a/README.md", s: "C" },
+      ],
+      sft: [{ label: "Model card: Usage Guidelines", url: "https://huggingface.co/mistralai/NemoChonk-Flash-422B-A24B-Preview", s: "C" }],
+      rl: [{ label: "Launch blog", url: "https://mistral.ai/news/mistral-5/", s: "B" }, { label: "Model card: Ethical Considerations", url: "https://huggingface.co/mistralai/NemoChonk-Flash-422B-A24B-Preview", s: "C" }],
+      tricks: [
+        { label: "vLLM fork model code", url: "https://github.com/mistral/Mistral5-NemoChonk-Preview/tree/main/vllm/models/mistral/mistral_large5/nvidia", s: "C" },
+        { label: "Safetensors weights (read for the learned scalars)", url: "https://huggingface.co/mistralai/NemoChonk-Flash-422B-A24B-Preview/tree/main", s: "C" },
+        { label: "Elie Bakouch's deep dive", url: "https://x.com/eliebakouch/status/2133711562158317880", s: "X" },
+      ],
+      bench: [
+        { label: "Launch blog charts", url: "https://mistral.ai/news/mistral-5/", s: "B" },
+        { label: "Flash card: Benchmarks", url: "https://huggingface.co/mistralai/NemoChonk-Flash-422B-A24B-Preview", s: "C" },
+        { label: "Nano card: Benchmarks", url: "https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview", s: "C" },
+      ],
+    },
+    tricks: [
+      { cat: "Architecture", name: "Wide residual, static gates", t: "Three residual streams, each the model's width. Every sublayer has three learned read logits, three write logits and three retention logits: it reads Σ σ(rₖ)·Sₖ and writes Sₖ ← (1 − 0.1·σ(−ρₖ))·Sₖ + 2σ(wₖ)·y. Writes start at 0.01 (write_init_scale) and retention at 0.999. Mistral's kernels fuse each write with the next read, its RMSNorm and its MXFP8 input quantization.", s: "C" },
+      { cat: "Architecture", name: "Shortcut latent MoE", t: "In a block with MoE, a separate read of the streams taken before the mixer feeds the router and the latent down-projection. The routed experts' output is added with the shared expert's after the mixer has written. The routed path never sees this block's mixer output, which lets it start early (shortcut_moe_pos1).", s: "C" },
+      { cat: "Architecture", name: "No-FFN GDP block before each sparse layer", t: "The pattern puts a GDP block with no FFN right before every sparse-MQA block (12 in Flash, 8 in Nano). The first two and last two blocks are GDP with a dense FFN, not MoE.", s: "C" },
+      { cat: "Architecture", name: "Indexer per sparse layer", t: "Every sparse layer runs its own lightning indexer. Elie Bakouch argues that ML4's shared indexers and caches pulled the indexer's choices away from what attention wanted, and that per-layer indexers bring alignment back to DeepSeek-V3.2 levels.", s: "C+X" },
+      { cat: "Numerics", name: "Clamped ReLU²", t: "Every FFN applies relu(16·tanh(x/16))², which caps pre-activations at ±16 before squaring, so outputs stay below 256. There is no gate matrix, so each expert has two weight matrices. Elie Bakouch reports a few dead neurons in the first layers.", s: "C+X" },
+      { cat: "Numerics", name: "FP32 router and logits", t: "The router's gate is computed in FP32 and its bias is stored in FP32. GDP's recurrent state stays in FP32, and the LM head's logits are computed in FP32 (unemb_logits_in_fp32).", s: "C" },
+      { cat: "Numerics", name: "β in FP32", t: "The code casts GDP's β logits to FP32 before the sigmoid, because cuDNN in BF16 would round any β above 0.998 to exactly 1.", s: "C" },
+      { cat: "Routing", name: "Bias in logit space (Flash)", t: "Flash adds the load-balancing bias to router logits before the top-10 choice; Nano adds it to sigmoid scores. Either way the bias picks experts but does not weight them.", s: "C" },
+      { cat: "Quantization", name: "MXFP4 experts, trained for it", t: "Routed experts are packed MXFP4 (4-bit values, one UE8M0 scale per 32), and params.json records experts_fake_quant: mxfp4. Blackwell runs them on FlashInfer CuTe-DSL W4A8 kernels and Hopper on Humming kernels.", s: "C" },
+      { cat: "Optimization & stability", name: "Muon, AdamW for the GDP router", t: "The card says both were trained with Muon, except for an AdamW 'GDP router', at MXFP8 precision on NVIDIA's DSX AI Factory platform.", s: "C" },
+      { cat: "Inference", name: "Built-in 3-token MTP", t: "Both checkpoints ship an MTP layer and serve with num_speculative_tokens 3.", s: "C" },
+      { cat: "Inference", name: "Single-GPU Nano", t: "With MXFP4 experts and FP8 dense weights, Nano is about 58 GiB and serves on one H100 or H200 at the full 1M context. Flash is about 241 GiB.", s: "C" },
+    ],
+    pretrain: {
+      headline: "Pretrained from scratch by Mistral and NVIDIA's Nemotron team in two phases (70/30) at sequence length 8,192. The token counts appeared in the first card revisions only.",
+      stats: [
+        { k: "Tokens", v: "Flash 30T, Nano 21T (card first revisions; removed later on 2026-12-17)", s: "C" },
+        { k: "Sequence length", v: "8,192 (card first revisions)", s: "C" },
+        { k: "Data", v: "Flash: 91.31% Mistral data, 8.69% NVIDIA data (card first revision)", s: "C" },
+        { k: "Optimizer", v: "Muon (AdamW for the GDP router)", s: "C" },
+        { k: "Precision", v: "MXFP8; experts fake-quantized to MXFP4", s: "C" },
+        { k: "Platform", v: "NVIDIA DSX AI Factory, through the Nemotron Coalition", s: "B+C" },
+      ],
+      stages: [
+        { name: "Phase 1 (70%)", tokens: "21T (Nano 14.7T)", tokensB: 21000, detail: "First phase of the two-phase curriculum; the mix is not described.", s: "C" },
+        { name: "Phase 2 (30%)", tokens: "9T (Nano 6.3T)", tokensB: 9000, detail: "Second phase; the mix is not described.", s: "C" },
+      ],
+      mixes: [
+        { title: "Flash data source", s: "C", parts: [{ label: "Mistral", pct: 91.31 }, { label: "NVIDIA", pct: 8.69 }] },
+      ],
+      notes: [
+        { t: "No base model: both were pretrained from scratch, with MTP trained alongside from the start.", s: "C" },
+        { t: "NemoChonk is the family name on Hugging Face (NemoChonk-Nano-95B-A7B-Preview, NemoChonk-Flash-422B-A24B-Preview) and in the vLLM fork; the cards call each model \"Mistral 5 … Preview, part of the NemoChonk family\". The blog uses Mistral 5 Nano and Flash. Neither explains the name; press reads it as a nod to Nemotron.", s: "C+X" },
+        { t: "Digg reports, paraphrasing an X post it attributes to NVIDIA, that the models were trained on Nemotron 4 base models. That conflicts with both cards (\"Pretrained from scratch with no base model\"), so the page follows the cards. We could not read the post itself, and found no NVIDIA blog, report or Hugging Face repo for these models.", s: "C+X" },
+        { t: "The blog says the Mistral and Nemotron pretraining teams worked on pretraining together and that Mistral alone post-trained.", s: "B" },
+      ],
+    },
+    sft: {
+      headline: "No post-training recipe published; three reasoning efforts in one model.",
+      stats: [
+        { k: "Reasoning effort", v: "low / high / max (default high)", s: "C" },
+        { k: "Sampling", v: "temperature 1.0, top-p 1.0, min-p 0.005", s: "C" },
+        { k: "Languages", v: "About 50 listed on the card", s: "C" },
+      ],
+      stages: [],
+      mixes: [],
+      notes: [{ t: "Post-training follows the same alignment and safety approach as earlier Mistral releases (card).", s: "C" }],
+    },
+    rl: {
+      headline: "Not described. The blog points to safety results and faster iteration on evals, data and RL.",
+      stats: [
+        { k: "Malicious cyber refusals", v: "97.7% to 100% on the cyber subsets of StrongREJECT, JailbreakBench and AgentHarm", s: "C" },
+      ],
+      methods: [],
+      notes: [
+        { t: "Offensive security work (red teaming, penetration testing) is available to vetted partners through a Cyber Program with KYC. External red teaming was still in progress at launch.", s: "B+C" },
+      ],
+    },
+  },
 ];
 
 /*
@@ -8613,6 +8833,7 @@ window.BENCHMARKS = [
       beam: { v: 43.3, n: "launch blog: 44.4" },
       super: { v: 24.6, n: "NVIDIA internal pass@1; 34.5 with parallel agents + verifier" } } },
   { cat: "Agentic coding", name: "SWE-Atlas Codebase QnA", unit: "%", scores: {
+      mistral5: { v: 57.5, n: "Flash (Max), SWE-Atlas-QnA-AA, Mistral Vibe; Nano 48.4" },
       inkling2s: { v: 61.9, n: "HF card: \"SWE-Atlas v1.1\", mini-swe-agent v2.4.6" },
       ml4: { v: 59.4, n: "preview checkpoint (2026-10-06)" },
       laguna: { v: 46.2, n: "avg@3, Opus 4.5 judge" },
@@ -8734,6 +8955,7 @@ window.BENCHMARKS = [
       mimo26: { v: 62.0 },
       kimik3: { v: 54.3, n: "official leaderboard" }, muse: { v: 61.8 } } },
   { cat: "Tool use & agents", name: "AutomationBench (public)", unit: "%", cmp: false, scores: {
+      mistral5: { v: 71.4, n: "Flash (Max), AutomationBench-AA, Artificial Analysis; Nano 70.2" },
       qwen435: { v: 57.9, n: "AutomationBench-AA, Artificial Analysis (card)" },
       qwen38fn: { v: 55.9, n: "AutomationBench-AA, from the Qwen4-35B-A3B card chart" },
       qwen3827: { v: 48.2, n: "AutomationBench-AA, from the Qwen4-35B-A3B card chart" },
@@ -8823,6 +9045,7 @@ window.BENCHMARKS = [
       beam: { v: 51.2, n: "launch blog only (not in the report); card: 51.1" },
       super: { v: 46.01, n: "Python + web search, internal harness" } } },
   { cat: "Reasoning & knowledge", name: "HLE-Diamond, no tools", unit: "%", scores: {
+      mistral5: { v: 32.7, n: "Flash (Max), Artificial Analysis; Nano 24.6" },
       inkling2m: { v: 15.2 },
       inkling2s: { v: 28.7, n: "Artificial Analysis" },
       kimik31: { v: 39.4 },
@@ -8846,6 +9069,7 @@ window.BENCHMARKS = [
       glimmer: { v: 43.6 },
       muse: { v: 58.5, n: "AA" }, beam: { v: 49.2, n: "launch blog: 49.7" }, super: { v: 47.13, n: "subtask accuracy" }, lightning: { v: 32.74 } } },
   { cat: "Reasoning & knowledge", name: "CritPt", unit: "%", scores: {
+      mistral5: { v: 53.5, n: "Flash (Max), v2 hard subset, Artificial Analysis (blog chart: 54); Nano 40.0" },
       inkling2m: { v: 17.0, n: "v2 hard subset; 31.4 on v2 full" },
       inkling2s: { v: 35.0, n: "v2 hard subset, Artificial Analysis; 55.7 on v2 full" },
       ml4: { v: 26.0, n: "v2 hard subset, Artificial Analysis" },
@@ -8870,6 +9094,7 @@ window.BENCHMARKS = [
       inkling: { v: 2.1, n: "AA; HF card: 1.0" },
       muse: { v: 25, n: "AA, full set" }, beam: { v: 10.8, n: "public split; launch blog: 13.0" } } },
   { cat: "Reasoning & knowledge", name: "AA-Omniscience accuracy", unit: "%", scores: {
+      mistral5: { v: 36.7, n: "Flash (Max), v1.1; non-hallucination 54.9. Nano 19.7 / 82.4" },
       inkling2m: { v: 21.3, n: "v1.1 public, from the TML-d24-varloop-research card" },
       ml4: { v: 26.0, n: "v1.1; non-hallucination 71.8" },
       lfm3: { v: 7.07, n: "public subset; non-hallucination 92.9" },
@@ -9051,6 +9276,7 @@ window.BENCHMARKS = [
       qwen38: { v: 55.9, n: "Claude Code" },
       glm53: { v: 58.0, n: "1M ctx, anti-hack judge" }, dsv41: { v: 65.4, n: "card: 64.0; -1017: 68.2" } } },
   { cat: "Agentic coding", name: "CyberGym", unit: "%", cmp: false, scores: {
+      mistral5: { v: 82.4, n: "Flash, CyberGym-E2E-AA, Artificial Analysis; Nano 83.2" },
       ml4: { v: 79.0, n: "CyberGym-E2E, Artificial Analysis" },
       hy4: { v: 78.4 },
       mimo26f: { v: 95.1, n: "Xiaomi-corrected environments" },
@@ -9145,6 +9371,7 @@ window.BENCHMARKS = [
       kimik3: { v: 36.6, n: "Harbor, 3 runs on H20" },
       glm53: { v: 39.8, n: "Claude Code, 3-run weighted mean" }, } },
   { cat: "Agentic coding", name: "FrontierCode 2.0", unit: "%", scores: {
+      mistral5: { v: 26.7, n: "Flash, FrontierCode-AA 2.0 (blog chart); the card lists 24.9 and 24.7 in the Coding Agent Index run. Nano 28.2" },
       qwen435: { v: 16.1, n: "FrontierCode-AA 2.0, Artificial Analysis (card)" },
       qwen38fn: { v: 27.1, n: "FrontierCode-AA 2.0, from the Qwen4-35B-A3B card chart" },
       qwen3827: { v: 14.9, n: "FrontierCode-AA 2.0, from the Qwen4-35B-A3B card chart" },
@@ -9155,8 +9382,10 @@ window.BENCHMARKS = [
       inkling2s: { v: 25.4, n: "Artificial Analysis; stirrup v0.2.1 (HF card)" },
       ml4: { v: 19.7, n: "Cognition, private benchmark" }, } },
   { cat: "Agentic coding", name: "AA Coding Agent Index v2", unit: "%", scores: {
+      mistral5: { v: 43.1, n: "Flash (Max), v2.1, Mistral Vibe harness; Nano 31.1" },
       ml4: { v: 48.3, n: "Artificial Analysis; launch blog: 48, with 47% fewer tokens per task than GLM-5.3; preview post 49.8" }, } },
   { cat: "Agentic coding", name: "AA Cyber Index", unit: "%", scores: {
+      mistral5: { v: 65.0, n: "Flash, v1 (preliminary), Artificial Analysis; Nano 64.4" },
       ml4: { v: 50.9, n: "Artificial Analysis; launch blog: 51" }, } },
   { cat: "Tool use & agents", name: "FinWorkBench (Finch)", unit: "%", scores: {
       ml4: { v: 73.3, n: "internal; preview 67.4" }, } },
@@ -9165,14 +9394,17 @@ window.BENCHMARKS = [
   { cat: "Safety", name: "Harmful cyber request refusal", unit: "%", scores: {
       ml4: { v: 96.6, n: "mean of JailbreakBench 97.3, StrongREJECT 92.6, AgentHarm 100 (cyber subsets); preview 95" }, } },
   { cat: "Composite", name: "AA Intelligence Index v5", unit: "idx", scores: {
+      mistral5: { v: 40.4, n: "Flash (Max), v5.0.2, Artificial Analysis; Nano 35.7 (blog chart 35.6)" },
       step5f: { v: 40, n: "Artificial Analysis Intelligence Index as quoted on the launch page; version not stated" },
       step5: { v: 29, n: "as quoted on the Step 5 launch page; version not stated" },
       inkling2m: { v: 20.1, n: "v5.0, Artificial Analysis" },
       inkling2s: { v: 30.6, n: "v5.0, Artificial Analysis; launch post rounds to 31" },
       ml4: { v: 26, n: "Artificial Analysis, from the model card" }, } },
   { cat: "Tool use & agents", name: "AA-Briefcase", unit: "%", scores: {
+      mistral5: { v: 58.7, n: "Flash (Max), v1.1, Artificial Analysis; Nano 54.6" },
       ml4: { v: 42.5, n: "Artificial Analysis; preview post: 1,393 Elo" }, } },
   { cat: "Multimodal", name: "GDP.pdf", unit: "%", scores: {
+      mistral5: { v: 27.0, n: "Flash (Max), Artificial Analysis; Nano 23.6" },
       inkling2m: { v: 16.8 },
       inkling2s: { v: 25.2, n: "Artificial Analysis" },
       kimik31: { v: 34.6, n: "strict pass rate, Gemini-3.5-Flash judge; 85.7 rubric rate with Python" },
@@ -9182,8 +9414,10 @@ window.BENCHMARKS = [
   { cat: "Reasoning & knowledge", name: "ArXivMath 06/26–09/26", unit: "%", scores: {
       ml4: { v: 30.5, n: "internal; 03/26–05/26 window: 53.9" }, } },
   { cat: "Agentic coding", name: "CWE-Bench-AA", unit: "%", scores: {
+      mistral5: { v: 67.5, n: "Flash, Artificial Analysis; Nano 68.3" },
       ml4: { v: 58.0, n: "Artificial Analysis" }, } },
   { cat: "Agentic coding", name: "DeepsecBench-AA", unit: "%", scores: {
+      mistral5: { v: 45.2, n: "Flash, F2 score, Artificial Analysis; Nano 41.6" },
       ml4: { v: 16.0, n: "Artificial Analysis" }, } },
   { cat: "Agentic coding", name: "Cybench", unit: "%", scores: {
       ml4: { v: 90.0, n: "internal; preview post: 93" }, } },
@@ -9200,6 +9434,7 @@ window.BENCHMARKS = [
       kimik31: { v: 23.7, n: "all-pass rate, 1,251 public tasks, AA Stirrup harness; version not stated" },
       ml4: { v: 15.83, n: "Vals" }, } },
   { cat: "Agentic coding", name: "Terminal-Bench-Science 0.1", unit: "%", scores: {
+      mistral5: { v: 22.9, n: "Flash (Max), Artificial Analysis; Nano 18.1" },
       step5f: { v: 22.9, n: "pass@1 (launch page)" },
       step5: { v: 2.4, n: "pass@1, Step 5 launch page" },
       minimaxm4: { v: 42.9, n: "version not stated; the report lists Kimi K3.1 Pro at 38.1" },
@@ -9362,6 +9597,7 @@ window.BENCHMARKS = [
   { cat: "Tool use & agents", name: "GDPval-AA 1.0 (weighted score)", unit: "idx", scores: {
       ergo: { v: 86.2, n: "Amazon's run" } } },
   { cat: "Agentic coding", name: "Terminal-Bench 4.1", unit: "%", scores: {
+      mistral5: { v: 44.4, n: "Flash (Max), Artificial Analysis; 47.0 in the Coding Agent Index run (Mistral Vibe). Nano 32.8" },
       qwen435: { v: 21.2, n: "Artificial Analysis (card)" },
       qwen38fn: { v: 24.2, n: "Artificial Analysis, from the Qwen4-35B-A3B card chart" },
       qwen3827: { v: 5.6, n: "Artificial Analysis, from the Qwen4-35B-A3B card chart" },
@@ -11578,6 +11814,61 @@ window.DIAGRAMS = {
       ] },
     ],
   },
+  mistral5: {
+    s: "C",
+    caption: "One Mistral 5 Flash block, drawn from Mistral's vLLM model code and params.json. All 52 blocks share three residual streams. Each sublayer reads a gated sum of the streams and writes its output back to all three, scaling the old value by a learned retention between 0.9 and 1. The mixer is Gated DeltaProduct in 40 blocks and NoPE sparse MQA in 12. In 36 blocks the FFN is a shortcut latent MoE: the routed experts read the block input before the mixer writes, while the shared expert reads after. Four blocks have a dense clamped-ReLU² FFN instead, and 12 GDP blocks have no FFN. Nano is the same block at width 3072.",
+    inputs: [{ row: [
+      { l: "Token embedding", s: "262,144 × 5632, copied to 3 streams", n: true },
+      { l: "Pixtral ViT + merge", s: "30 layers × 2048, 2 × 2 patch merge" },
+    ] }],
+    block: {
+      title: "Block",
+      repeat: "× 52",
+      stream: "3 residual streams",
+      note: "40 GDP + 12 sparse MQA · 36 MoE, 4 dense, 12 no FFN",
+      branches: [
+        {
+          title: "Token mixer (40 GDP or 12 sparse MQA)",
+          steps: [
+            { l: "Wide read + RMSNorm", s: "Σ σ(rₖ)·Sₖ over 3 streams", n: true, k: "norm" },
+            { l: "GDP: q, 3 × (k, v, β), gate", s: "40 heads, conv 4, L2-norm q, k", n: true, o: "q [T, 40, 128] · k, v × 3 steps" },
+            { l: "Decay, then 3 delta steps", s: "β = σ(·) < 1, FP32 state 64 × 128", n: true, k: "core", o: "[T, 40, 64]" },
+            { l: "SiLU gate, then RMSNorm", s: "norm after the gate, per 64-dim group", n: true },
+            { l: "Indexer: top-2,048", s: "8 heads × 128, FP8, own per layer", n: true, o: "2,048 ids" },
+            { l: "or sparse MQA, NoPE", s: "32 Q / 1 KV × 256, FP8 KV cache", n: true, k: "core", o: "[T, 32, 256]" },
+            { l: "Output projection", s: "→ 5632" },
+          ],
+          merge: { l: "Wide write: Sₖ ← γₖ·Sₖ + 2σ(wₖ)·y", s: "γₖ in (0.9, 1); static per layer", n: true },
+        },
+        {
+          title: "Shortcut latent MoE (36 blocks)",
+          steps: [
+            { row: [
+              { l: "Shortcut read + RMSNorm", s: "block input, before the mixer", n: true, k: "norm", o: "[T, 5632]" },
+              { l: "Wide read + RMSNorm", s: "after the mixer's write", k: "norm", o: "[T, 5632]" },
+            ] },
+            { row: [
+              { l: "σ router + latent down", s: "top-10 of 512 · 5632 → 1536", n: true, k: "route", o: "10 ids · [T, 1536]" },
+              { l: "Shared expert up", s: "5632 → 7168, clamped ReLU²", n: true, k: "ffn" },
+            ] },
+            { row: [
+              { l: "10 latent experts, MXFP4", s: "ReLU² 1536 → 7168 → 1536, then RMSNorm, up to 5632", n: true, k: "ffn", o: "[T, 5632]" },
+              { l: "Shared expert down", s: "7168 → 5632", k: "ffn", o: "[T, 5632]" },
+            ] },
+            { l: "Routed × weights + shared", s: "renormalized scores × 3.16", k: "op" },
+          ],
+          merge: { l: "Wide write", s: "learned per stream", n: true },
+        },
+      ],
+    },
+    outputs: [
+      { l: "Final wide read + RMSNorm", s: "replaces the final norm", n: true, k: "norm" },
+      { row: [
+        { l: "LM head, FP32 logits", s: "untied, 262,144" },
+        { l: "MTP layer, 3 drafts", s: "sparse MQA + latent MoE", n: true },
+      ] },
+    ],
+  },
 };
 
 /*
@@ -11651,6 +11942,15 @@ window.STACKS = {
 // Mechanism close-ups drawn under a model's block diagram. Kind "gr": one Gated Residual (Qwen4
 // family), drawn by grFigure in assets/app.js. d and r are null when the lab has not published them.
 window.DETAILS = {
+  mistral5: [{
+    kind: "gdp",
+    title: "Gated DeltaProduct, close up",
+    s: "C+D",
+    steps: 3, heads: 40, dk: 128, dv: 64, d: 5632, group: 64, floor: "−20",
+    cmpTitle: "Gated DeltaNet, for comparison",
+    cmp: { state: "dv × dk per head, FP32", norm: "RMSNorm(o) ⊙ SiLU(gate) in Qwen3-Next" },
+    caption: "One head of one Gated DeltaProduct (GDP) layer in Mistral 5 Flash, processing one token, beside the one-step Gated DeltaNet used by the Qwen3-Next line. The state S is a 64 × 128 matrix per head that maps keys to values. Each token first decays it once, α = exp(−e^A·softplus(a + dt_bias)), floored at log α ≥ −20 in Flash (Nano has no floor). Then 3 delta-rule steps each overwrite what S returns for key kᵢ, moving it toward vᵢ by βᵢ = σ(·), which stays below 1, so no step flips the state's sign. q reads the state once, after the third step. Gated DeltaNet does the same with one step. Mistral's vLLM code runs each token as 3 consecutive gated delta-rule steps, with the decay on the first and q on the last (gdp.py, _expand_householder_updates). The output is multiplied by SiLU(gate) and then RMSNormed per 64-dim group (norm_before_gate=False); Qwen3-Next normalizes first. Sizes from params.json: 40 heads, k 128, v 64, 3 steps (num_householder). Derived: the state is 32 KiB per head in FP32, 50 MiB per sequence across 40 heads and 40 GDP layers (Nano: 24 heads × 32 layers, 24 MiB). The median half-life at zero input, read from the released A_log and dt_bias, is 15.1 tokens in Flash and 33.1 in Nano.",
+  }],
   qwen435: [{
     kind: "gr",
     title: "Gated Residual, close up",
@@ -12578,6 +12878,110 @@ window.DETAILS = {
     </figure>`;
   }
 
+  /* ---------- Gated DeltaProduct in detail (inline SVG) ---------- */
+  // One head, one token of a Gated DeltaProduct layer, beside one-step Gated DeltaNet, from a
+  // window.DETAILS entry of kind "gdp": { title, s, caption, steps, heads, dk, dv, d, group, floor, cmp }.
+  function gdpFigure(m, G) {
+    const W = 800, E = [], B = [], P = [], used = new Set();
+    const aid = `gdp-arrow-${m.id}`, A = `marker-end="url(#${aid})"`;
+    const t = svgText;
+    const n = G.steps || 3, dk = G.dk, dv = G.dv;
+    const sub = (i) => "₀₁₂₃₄₅₆₇₈₉"[i];
+    const keep = (txt) => txt.replace(/\[[^\]]*\]/g, (x) => x.replace(/ /g, " "));
+    const box = (x, y, w, h, k, l, s, lines = 2, ghost = false) => {
+      if (!ghost) used.add(k);
+      B.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" class="${ghost ? "dg-ghost" : `dg-box dg-k-${k}`}"/>`);
+      const subs = s ? wrapText(keep(s), "dg-s", w - 18, lines) : [];
+      const b = l ? y + h / 2 - (16 + subs.length * 14) / 2 + 12 : y + h / 2 - subs.length * 7 - 12;
+      if (l) B.push(t(x + w / 2, b, l, ghost ? "dg-s" : k === "norm" ? "dg-nl" : "dg-l", "middle", w - 18));
+      subs.forEach((ln, i) => B.push(t(x + w / 2, b + 16 + i * 14, ln, "dg-s", "middle", w - 18)));
+      return { x, y, w, h, cx: x + w / 2, cy: y + h / 2, bottom: y + h, right: x + w };
+    };
+    const pill = (x, y, txt) => {
+      const pw = measure(txt, "dg-pill") + 14;
+      P.push(`<rect x="${(x - pw / 2).toFixed(1)}" y="${y - 9}" width="${pw.toFixed(1)}" height="18" rx="9" class="dg-pill-bg"/>`);
+      P.push(t(x, y + 3.8, txt, "dg-pill", "middle"));
+    };
+    const down = (a, b) => E.push(`<line x1="${a.cx}" y1="${a.bottom}" x2="${b.cx}" y2="${b.y - 1}" class="dg-edge" ${A}/>`);
+    const left = (from, to, label) => {
+      E.push(`<line x1="${from.x}" y1="${to.cy}" x2="${to.right + 1}" y2="${to.cy}" class="dg-edge" ${A}/>`);
+      if (label) pill((from.x + to.right) / 2, to.cy, label);
+    };
+
+    // Columns: one-step Gated DeltaNet on the left, Mistral's GDP in the middle, inputs on the right.
+    const L = { x: 20, w: 180 }, C = { x: 250, w: 280 }, R = { x: 610, w: 170 };
+    const rows = [40, 112, 184, 256, 328, 400, 472, 544], h = 50;
+    P.push(t(L.x + L.w / 2, 20, G.cmpTitle || "Gated DeltaNet, for comparison", "dg-ftitle", "middle", L.w + 20));
+    P.push(t(C.x + C.w / 2, 20, `Gated DeltaProduct: one head, one token`, "dg-ftitle", "middle", C.w + 30));
+    P.push(t(R.x + R.w / 2, 20, "From the projections", "dg-ftitle", "middle", R.w + 10));
+
+    // Middle: decay once, n delta steps, read once.
+    const c0 = box(C.x, rows[0], C.w, h, "rec", "State Sₜ₋₁", `${dv} × ${dk} per head (values × keys), FP32`);
+    const c1 = box(C.x, rows[1], C.w, h, "op", "Decay once", `S ← α·S before step 1${G.floor ? `; log α ≥ ${G.floor}` : ""}`);
+    const cs = [];
+    for (let i = 1; i <= n; i++) cs.push(box(C.x, rows[1 + i], C.w, h, "rec", `Delta step ${i}`, `S ← S + β${sub(i)}(v${sub(i)} − S·k${sub(i)})k${sub(i)}ᵀ`));
+    const r0 = 2 + n;
+    const c5 = box(C.x, rows[r0], C.w, h, "rec", "Read once", `o = S·q / √${dk}, after step ${n} only`);
+    const c6 = box(C.x, rows[r0 + 1], C.w, h, "norm", "SiLU gate, then RMSNorm", `RMSNorm(o ⊙ SiLU(gate)), per ${G.group}-dim group`);
+    const c7 = box(C.x, rows[r0 + 2], C.w, 40, "proj", "Output projection", `${G.heads} heads × ${dv} → ${G.d.toLocaleString("en-US")}`);
+    [c0, c1, ...cs, c5, c6, c7].reduce((a, b) => (down(a, b), b));
+    pill(c7.cx, c7.bottom + 16, `[T, ${G.d.toLocaleString("en-US")}]`);
+    E.push(`<line x1="${c7.cx}" y1="${c7.bottom}" x2="${c7.cx}" y2="${c7.bottom + 7}" class="dg-edge"/>`);
+
+    // Recurrence: the state after the last step is the next token's starting state.
+    const last = cs[cs.length - 1], lx = 226;
+    E.push(`<path d="M${C.x},${last.cy} H${lx + 6} Q${lx},${last.cy} ${lx},${last.cy - 6} V${c0.cy + 6} Q${lx},${c0.cy} ${lx + 6},${c0.cy} H${C.x - 1}" class="dg-bypass" fill="none" stroke-dasharray="5 4" ${A}/>`);
+    E.push(`<circle cx="${C.x}" cy="${last.cy}" r="3" class="dg-dot"/>`);
+    P.push(`<text x="${lx - 8}" y="${(c0.cy + last.cy) / 2}" class="dg-s" text-anchor="middle" transform="rotate(-90 ${lx - 8} ${(c0.cy + last.cy) / 2})">Sₜ carries to token t + 1</text>`);
+
+    // Right: what each step consumes.
+    const rD = box(R.x, rows[1], R.w, h, "op", "Decay, β projection", `a, β${sub(1)}…β${sub(n)}; β\u00a0=\u00a0σ(·)\u00a0<\u00a01`);
+    left(rD, c1, "α");
+    const kvTop = rows[2], kvBot = rows[1 + n] + h;
+    const rKV = box(R.x, kvTop, R.w, kvBot - kvTop, "proj", "Keys and values", `${n} of each per head: k\u00a0${dk}, v\u00a0${dv}. Kernel-4 causal conv over tokens, then L2-norm on keys`, 5);
+    cs.forEach((c, i) => left(rKV, c, `k${sub(i + 1)} v${sub(i + 1)} β${sub(i + 1)}`));
+    const rQ = box(R.x, rows[r0], R.w, h, "proj", "Query", `${dk} per head, conv + L2-norm`);
+    left(rQ, c5, "q");
+    const rG = box(R.x, rows[r0 + 1], R.w, h, "proj", "Output gate", `${dv} per head`);
+    left(rG, c6, "gate");
+
+    // Left: Gated DeltaNet does one step, then reads.
+    const cmp = G.cmp || {};
+    const l0 = box(L.x, rows[0], L.w, h, "rec", "State Sₜ₋₁", cmp.state || "per head");
+    const l1 = box(L.x, rows[1], L.w, h, "op", "Decay", "S ← α·S");
+    const l2 = box(L.x, rows[2], L.w, h, "rec", "One delta step", "S ← S + β(v − S·k)kᵀ");
+    const ghosts = [];
+    for (let i = 3; i < 2 + n; i++) ghosts.push(box(L.x, rows[i], L.w, h, "", "", "no further steps", 1, true));
+    const l5 = box(L.x, rows[r0], L.w, h, "rec", "Read", "o = S·q");
+    const l6 = box(L.x, rows[r0 + 1], L.w, h, "norm", "RMSNorm, then gate", cmp.norm || "RMSNorm(o) ⊙ SiLU(gate)");
+    down(l0, l1); down(l1, l2); down(l2, l5); down(l5, l6);
+
+    // Bottom: how the kernel runs it, n consecutive delta-rule steps per token.
+    const fy = 620, fh = 150;
+    B.push(`<rect x="10" y="${fy}" width="${W - 20}" height="${fh}" rx="14" class="dg-frame"/>`);
+    B.push(t(26, fy + 22, `How the kernel runs it: each token becomes ${n} steps of the ordinary gated delta rule`, "dg-ftitle", "start", W - 52));
+    const cells = [];
+    ["t", "t + 1"].forEach((tok) => { for (let i = 1; i <= n; i++) cells.push([tok, i]); });
+    const bw = 112, bg = (W - 40 - bw * cells.length) / (cells.length - 1);
+    cells.forEach(([tok, i], j) => {
+      const s = `${i === 1 ? "α, " : "log\u00a0α\u00a0=\u00a00, "}k${sub(i)}, v${sub(i)},\u00a0β${sub(i)}${i === n ? "; read\u00a0q" : ""}`;
+      const b = box(20 + j * (bw + bg), fy + 40, bw, 62, i === n ? "rec" : i === 1 ? "op" : "rec", `${tok}, step ${i}`, s, 2);
+      if (j) E.push(`<line x1="${b.x - bg}" y1="${b.cy}" x2="${b.x - 1}" y2="${b.cy}" class="dg-edge" ${A}/>`);
+    });
+    P.push(t(26, fy + 124, `The decay rides on each token's first step and q reads only on its last, so standard Gated DeltaNet kernels run GDP over ${n}T steps.`, "dg-s", "start", W - 52));
+    P.push(t(26, fy + 139, `Per token the state is multiplied by α·H${sub(1)}…H${sub(n)}, with Hᵢ = I − βᵢkᵢkᵢᵀ: up to ${n} rank-1 edits for one decay and one read.`, "dg-s", "start", W - 52));
+    const H = fy + fh + 6;
+    const legend = Object.keys(DG_KINDS).filter((k) => used.has(k)).map((k) => `<span class="lg">${dgGlyph(k)}${esc(DG_KINDS[k])}</span>`).join("");
+    return `<figure class="dg">
+      <div class="dg-scroll"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(G.caption)}" class="dg-svg">
+        <defs><marker id="${aid}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0.5 L10,5 L0,9.5 L2.5,5 z" class="dg-head"/></marker></defs>
+        ${E.join("\n")}${B.join("\n")}${P.join("\n")}
+      </svg></div>
+      <div class="legend-row tight dg-legend">${legend}</div>
+      <figcaption>${esc(G.caption)}${src(G.s)}</figcaption>
+    </figure>`;
+  }
+
   /* ---------- KV cache ---------- */
   function kvFor(m, ctx) {
     const k = m.kv;
@@ -12876,7 +13280,7 @@ window.DETAILS = {
           <div class="hero-side">${heroFacts(m)}</div>
         </div>${keyRefs(m)}`),
       sec("sec-architecture", "Architecture", noLayers ? "The layer count and widths are not published, so this section shows the published design and the spec sheet only." : `Each column of the strip is one layer${m.layers.some((l) => l.mixer === "attn") ? "" : " from config.json"}: token mixer on top, FFN below. Hover a cell for its index.`,
-        `${refsLine(m, "arch")}${m.family ? `<h3 class="mini first">${esc(m.family.title || "Sizes")}</h3><div class="panel pad">${sizeTable(m.family)}</div>` : ""}<h3 class="mini${m.family ? "" : " first"}">Layer layout</h3><div class="panel pad">${noLayers ? "" : layerLegend([m])}${strip(m, maxDepth)}<p class="strip-note">${esc(m.layersNote)}</p></div>${window.STACKS && window.STACKS[m.id] ? `<h3 class="mini">Layer stack</h3><div class="panel pad">${stackFigure(m)}</div><h3 class="mini">One layer</h3>` : window.DIAGRAMS[m.id] ? `<h3 class="mini">Block diagram</h3>` : ""}${window.DIAGRAMS[m.id] ? `<div class="panel pad">${diagramFigure(m)}</div>` : ""}${((window.DETAILS && window.DETAILS[m.id]) || []).filter((G) => G.kind === "gr").map((G) => `<h3 class="mini">${esc(G.title)}</h3><div class="panel pad">${grFigure(m, G)}</div>`).join("")}
+        `${refsLine(m, "arch")}${m.family ? `<h3 class="mini first">${esc(m.family.title || "Sizes")}</h3><div class="panel pad">${sizeTable(m.family)}</div>` : ""}<h3 class="mini${m.family ? "" : " first"}">Layer layout</h3><div class="panel pad">${noLayers ? "" : layerLegend([m])}${strip(m, maxDepth)}<p class="strip-note">${esc(m.layersNote)}</p></div>${window.STACKS && window.STACKS[m.id] ? `<h3 class="mini">Layer stack</h3><div class="panel pad">${stackFigure(m)}</div><h3 class="mini">One layer</h3>` : window.DIAGRAMS[m.id] ? `<h3 class="mini">Block diagram</h3>` : ""}${window.DIAGRAMS[m.id] ? `<div class="panel pad">${diagramFigure(m)}</div>` : ""}${((window.DETAILS && window.DETAILS[m.id]) || []).filter((G) => G.kind === "gr" || G.kind === "gdp").map((G) => `<h3 class="mini">${esc(G.title)}</h3><div class="panel pad">${G.kind === "gdp" ? gdpFigure(m, G) : grFigure(m, G)}</div>`).join("")}
          <div class="arch-grid">
            <div class="arch-main"><h3 class="mini">Spec sheet</h3>${specTable([m])}</div>
            <div class="arch-side">${kvCard(m)}${paramBlock(m)}
